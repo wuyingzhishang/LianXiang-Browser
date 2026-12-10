@@ -73,7 +73,7 @@ export function ProfilePackagePasswordModal({
       <div className="space-y-4">
         <p className="text-sm leading-6 text-[var(--color-text-secondary)]">
           {isExport
-            ? '应用会读取当前实例中已解密的 Cookie，并使用此密码加密后写入实例包。密码不会写入备份。'
+            ? '应用会读取当前实例中已解密的 Cookie，并使用此密码加密后写入实例包。此密码仅保护迁移用的 Cookie 副本。实例配置及其他 ZIP 条目仍可直接读取。'
             : '请输入导出时设置的密码，恢复实例 Cookie。密码错误或实例包损坏时不会继续导入。'}
         </p>
         <FormItem label="迁移密码" required hint="至少 8 个字符，导入时必须使用同一密码。">

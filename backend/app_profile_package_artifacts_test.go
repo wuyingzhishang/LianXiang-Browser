@@ -120,7 +120,7 @@ func TestProfilePackageImportPreservesExistingExtensionArtifacts(t *testing.T) {
 	}
 }
 
-func createProfilePackageWithExtensionArtifacts(t *testing.T) (string, string) {
+func createProfilePackageWithExtensionArtifacts(t *testing.T, extra ...browser.Profile) (string, string) {
 	t.Helper()
 	sourceRoot := t.TempDir()
 	sourceDB := newProfilePackageDatabase(t, sourceRoot)
@@ -162,8 +162,17 @@ func createProfilePackageWithExtensionArtifacts(t *testing.T) (string, string) {
 		t.Fatalf("write source extension package failed: %v", err)
 	}
 
+	for _, item := range append([]browser.Profile{profile}, extra...) {
+		dir := sourceApp.browserMgr.ResolveUserDataDir(&item)
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "fixture.txt"), []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	zipPath := filepath.Join(sourceRoot, "extension-profile.zip")
-	if _, err := sourceApp.writeProfilePackage(zipPath, []browser.Profile{profile}); err != nil {
+	if _, err := sourceApp.writeProfilePackage(zipPath, append([]browser.Profile{profile}, extra...)); err != nil {
 		t.Fatalf("writeProfilePackage returned error: %v", err)
 	}
 	reader, err := zip.OpenReader(zipPath)

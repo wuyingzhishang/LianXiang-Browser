@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { toast } from '../../../shared/components'
 import type { BrowserProfile, BrowserProfileCopyOptions, BrowserProfilePackageImportAction, BrowserProfilePackageImportPreview, BrowserProxy } from '../types'
 import { BrowserCoreEditorModal, BrowserListHeader, BrowserListSettingsModal } from '../components/BrowserListLayout'
@@ -198,7 +198,7 @@ export function BrowserListPage() {
   }
 
   const handleBatchStart = async () => {
-    const ids = Array.from(selectedIds)
+    const ids = filteredProfiles.filter(p => selectedIds.has(p.profileId)).map(p => p.profileId)
     if (ids.length === 0) return
     setBatchLoading(true)
     let success = 0, pending = 0, failed = 0, skipped = 0
@@ -641,6 +641,7 @@ export function BrowserListPage() {
       {/* 批量操作工具栏 */}
       <BatchToolbar
         selectedCount={selectedIds.size}
+        launchCount={filteredProfiles.filter(p => selectedIds.has(p.profileId) && !p.running).length}
         totalCount={filteredProfiles.length}
         onSelectAll={handleSelectAll}
         onDeselectAll={handleDeselectAll}

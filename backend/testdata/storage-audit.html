@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>实例存储隔离检查</title>
+<script type="module">
+const query = new URLSearchParams(location.search)
+const phase = query.get('phase')
+const expected = query.get('prior') || null
+const write = query.get('write')
+function check(name, actual, want = expected) {
+  if (actual !== want) throw new Error(name + ': expected ' + want + ', received ' + actual)
+}
+function request(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+}
+async function audit() {
+  check('Cookie', document.cookie.match(/(?:^|; )audit=([^;]+)/)?.[1] ?? null)
+  check('Local Storage', localStorage.getItem('audit'))
+  const open = indexedDB.open('audit', 1)
+  open.onupgradeneeded = () => open.result.createObjectStore('values')
+  const db = await request(open)
+  check('IndexedDB', (await request(db.transaction('values').objectStore('values').get('key'))) ?? null)
+  const cache = await caches.open('audit')
+  const response = await cache.match('/audit-token')
+  check('Cache Storage', response ? await response.text() : null)
+  check('Service Worker', !!(await navigator.serviceWorker.getRegistration('/')), !!expected)
+  const dir = await navigator.storage.getDirectory()
+  let file
+  try { file = await dir.getFileHandle('token') } catch (e) { if (e.name !== 'NotFoundError') throw e }
+  check('OPFS', file ? await (await file.getFile()).text() : null)
+  if (write) {
+    document.cookie = 'audit=' + write + '; Max-Age=3600; Path=/'
+    localStorage.setItem('audit', write)
+    const tx = db.transaction('values', 'readwrite')
+    tx.objectStore('values').put(write, 'key')
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error) })
+    await cache.put('/audit-token', new Response(write))
+    const handle = await dir.getFileHandle('token', {create: true})
+    const stream = await handle.createWritable()
+    await stream.write(write)
+    await stream.close()
+    await navigator.serviceWorker.register('/sw.js')
+    await navigator.serviceWorker.ready
+  }
+  db.close()
+}
+let error = ''
+try { await audit() } catch (e) { error = String(e) }
+await fetch('/result', {method:'POST', body:JSON.stringify({phase, error, version:navigator.userAgent})})
+</script>

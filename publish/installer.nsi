@@ -4,7 +4,7 @@
 Unicode True
 
 !ifndef VERSION
-  !define VERSION "1.9.4"
+  !define VERSION "1.9.6"
 !endif
 
 !ifndef OUTPUTDIR

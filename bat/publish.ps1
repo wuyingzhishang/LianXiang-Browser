@@ -905,6 +905,9 @@ try {
     $targetWasProvided = (Get-TrimmedText $Target) -ne ""
     $publishTarget = Resolve-PublishTarget -InputTarget $Target
     $resolvedWindowsFormat = Resolve-WindowsFormat -InputFormat $WindowsFormat -PublishTarget $publishTarget -Interactive (-not $targetWasProvided)
+    if (-not $env:GITHUB_ACTIONS -and -not $OutputDirectory -and $publishTarget -eq "WINDOWS" -and $resolvedWindowsFormat -eq "BOTH") {
+        $OutputDirectory = "publish/output/v$script:ResolvedVersion"
+    }
     if ((Get-TrimmedText $OutputDirectory) -ne "") {
         if ($publishTarget -ne "WINDOWS") { throw "自定义输出目录目前仅适用于 WINDOWS 目标" }
         $script:OutputDir = [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory))

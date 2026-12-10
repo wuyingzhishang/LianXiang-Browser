@@ -5,6 +5,7 @@ import { Button, FormItem, Input, Modal, toast } from '../../../shared/component
 import { regenerateBrowserProfileCode, setBrowserProfileCode } from '../api'
 
 interface BatchToolbarProps {
+  launchCount: number
   selectedCount: number
   totalCount: number
   onSelectAll: () => void
@@ -18,6 +19,7 @@ interface BatchToolbarProps {
 }
 
 export function BatchToolbar({
+  launchCount,
   selectedCount,
   totalCount,
   onSelectAll,
@@ -33,12 +35,12 @@ export function BatchToolbar({
 
   return (
     <div className="flex items-center gap-3 px-4 py-2.5 bg-[var(--color-accent)]/10 border border-[var(--color-accent)]/20 rounded-lg">
-      <span className="text-sm font-medium text-[var(--color-accent)]">已选 {selectedCount} / {totalCount}</span>
+      <span className="text-sm font-medium text-[var(--color-accent)]">已选 {selectedCount} 个，当前列表 {totalCount} 个</span>
       <div className="flex gap-1.5 ml-auto">
         <Button size="sm" variant="ghost" onClick={onSelectAll}>全选</Button>
         <Button size="sm" variant="ghost" onClick={onDeselectAll}>取消</Button>
-        <Button size="sm" onClick={onBatchStart} loading={batchLoading} title="批量启动">
-          <Play className="w-3.5 h-3.5" />启动
+        <Button size="sm" onClick={onBatchStart} loading={batchLoading} disabled={!launchCount} title="按当前列表顺序启动可见的已选实例">
+          <Play className="w-3.5 h-3.5" />启动 {launchCount} 个
         </Button>
         <Button size="sm" variant="secondary" onClick={onBatchStop} loading={batchLoading} title="批量停止">
           <Square className="w-3.5 h-3.5" />停止

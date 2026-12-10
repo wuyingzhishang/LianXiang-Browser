@@ -20,6 +20,7 @@ import {
 } from './api'
 import type { AutomationNodeSource, AutomationRuntimeCheck, AutomationState, AutomationSystemNodeProbe } from './api'
 import { AutomationSettingsCard } from './components/AutomationSettingsCard'
+import { ProfileStorageCard } from './components/ProfileStorageCard'
 import { DataDirectorySettingsCard } from './components/DataDirectorySettingsCard'
 import { AppUpdateCard } from './components/AppUpdateCard'
 import { useSettingsProgressEffects } from './hooks/useSettingsProgressEffects'
@@ -302,6 +303,7 @@ export function SettingsPage() {
         <ThemeSwitcher />
       </Card>
       <DataDirectorySettingsCard onDataDirChange={() => { void loadSettings() }} />
+      <ProfileStorageCard />
       <SettingsBasicFeatureCards settings={settings} onChange={handleChange} />
       <AutomationSettingsCard
         automationState={automationState}

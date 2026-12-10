@@ -1,35 +1,10 @@
-# v1.9.4 构建与发布记录
+# Windows 发布检查清单
 
-日期：2026-11-15。目标：Windows x64。源码分支：`upstream-update`。
+- 核对版本元数据、Release 简介和目标提交。
+- 运行 Go 与前端测试、生产构建及打包检查。
+- 核对三个 Windows 产物的版本、SHA-256 和包内配置，确认包内没有用户数据。
+- 在本地与 GitHub 各自的发布目录使用同批校验清单。
 
-## 已完成
+## 更换推荐内核时验证实例隔离
 
-- [x] Wails、前端 package/lock 元数据及应用内更新日志升级至 1.9.4。
-- [x] 主程序 Windows 版本字符串为 1.9.4，固定版本资源为 1.9.4.0；安装器版本资源同步。
-- [x] `frontend/package.json.md5` 与当前文件一致。
-- [x] 重写主 README，新增 `RELEASE-NOTES-v1.9.4.md`，更新 Release 简介和 Windows 发布说明。
-- [x] Go 全量测试 `go test ./...` 通过。
-- [x] 前端 TypeScript 检查与生产构建通过。
-- [x] 桌面接口 10 项测试通过，覆盖全部 213 个命令。
-- [x] 发布脚本临时夹具验证通过：保留旧配置/数据库、校验范围正确、清理路径受限、阻止数据库入包。
-- [x] 生成主程序、NSIS 安装包和便携 ZIP。
-- [x] 只读解包验证安装包与 ZIP，包内主程序 SHA-256 与独立 EXE 一致，代理运行时与源码运行时一致。
-- [x] 默认配置来自发布模板，包内没有用户数据库、日志、Cookie 或本地凭据。
-- [x] 最终便携包在独立目录启动，界面显示 v1.9.4；实例列表正常，退出弹窗和仅退出应用验证通过。
-- [x] 三个最终产物的 SHA-256 已生成并逐项复核。
-
-## 最终发行文件
-
-`release/v1.9.4/` 保存三个 Windows 产物、`SHA256SUMS.txt` 和 README。
-本地构建主程序保留为 `build/bin/lianxiang-browser.exe`。
-
-当前用户数据、数据库格式、配置格式、实例路径和两套代理连接栈未调整。打包和验证均使用发布模板或隔离测试数据；没有执行安装器覆盖真实安装。
-
-## 验证范围
-
-安装器已通过 NSIS 编译、版本资源核对和只读解包校验，未执行真实覆盖安装/卸载测试。未实测大量运行实例同时退出。此记录不表示已推送代码或发布 GitHub Release。
-
-## 清理约定
-
-已清理旧版独立发行文件、v1.9.3 Release 文档和旧测试 EXE；历史变更保留在 CHANGELOG。剩余临时解包/测试目录和 `publish/output/v1.9.4` 中间输出副本的清理被自动审批策略阻止（仅返回 `blocked by policy`，未提供具体原因），暂时保留；目录清理尚未全部完成。
-不递归删除 `publish/output`、`build/bin` 或真实数据目录，不删除其中现有配置及数据库。Go/Wails/NSIS 工具链和原有未提交修改保留。
+在 Windows PowerShell 中将 `$env:LIANXIANG_AUDIT_BROWSER` 设为待发布内核的可执行文件绝对路径，然后执行 `go test ./backend -run '^TestBrowserProfileStorageIsolation$' -count=1 -v`。记录内核来源、文件版本、SHA-256 和测试结果。检查使用临时实例及本机测试站点，验证 Cookie、Local Storage、IndexedDB、Cache Storage、Service Worker 和 OPFS 的隔离、重启和清理缓存后的持久性，并用合成 Cookie 导出实例包。未指定内核时该用例会跳过。
