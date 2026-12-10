@@ -23,18 +23,25 @@ func scanProfileStorage(root string, clear bool, usage *ProfileStorageUsage) (in
 	if !filepath.IsAbs(root) || filepath.Dir(root) == root {
 		return 0, fmt.Errorf("实例目录无效")
 	}
-	canonical, err := filepath.EvalSymlinks(root)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	if filepath.Clean(canonical) != filepath.Clean(root) {
-		return 0, fmt.Errorf("跳过链接目录 %s", root)
+	// Windows may spell the same directory using an 8.3 alias. Inspect each
+	// component itself so aliases work while symlinks and junctions stay excluded.
+	for dir := filepath.Clean(root); ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			return 0, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		if !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return 0, fmt.Errorf("跳过非普通目录 %s", dir)
+		}
+		if filepath.Dir(dir) == dir {
+			break
+		}
 	}
 	var removed int64
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
