@@ -44,7 +44,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.plan(), "1.9.5")
         Path("wails.json").write_text('{"info":{"productVersion":"2.0.0"}}')
         self.commit()
-        self.assertEqual(release.plan(), "2.0.0")
+        self.assertEqual(release.plan(), "1.9.5")
+        with patch.dict(os.environ, {"REQUESTED_VERSION": "2.0.0"}):
+            self.assertEqual(release.plan(), "2.0.0")
+        with patch.dict(os.environ, {"GITHUB_REF": "refs/tags/v1.10.0"}):
+            self.assertEqual(release.plan(), "1.10.0")
         with patch.dict(os.environ, {"REQUESTED_VERSION": "1.9.4"}):
             with self.assertRaises(ValueError):
                 release.plan()

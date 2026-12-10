@@ -59,7 +59,7 @@ def plan():
                 return ""
             if subprocess.run(["git", "merge-base", "--is-ancestor", "HEAD", base]).returncode == 0:
                 return ""
-            result = max(declared, (*previous[:2], previous[2] + 1))
+            result = (*previous[:2], previous[2] + 1)
     number = ".".join(map(str, result))
     if not requested:
         drafts = json.loads(run("gh", "release", "list", "--limit", "100", "--json", "tagName,isDraft"))
