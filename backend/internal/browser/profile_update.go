@@ -1,8 +1,8 @@
 package browser
 
 import (
-	"lianxiang-browser/backend/internal/logger"
 	"fmt"
+	"lianxiang-browser/backend/internal/logger"
 	"strings"
 	"time"
 )
@@ -14,7 +14,7 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 	m.Mutex.Lock()
 	defer m.Mutex.Unlock()
 
-	profile, exists := m.Profiles[profileId]
+	current, exists := m.Profiles[profileId]
 	if !exists {
 		log.Error("浏览器配置不存在", logger.F("profile_id", profileId))
 		return nil, fmt.Errorf("profile not found")
@@ -25,6 +25,8 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 		return nil, err
 	}
 
+	candidate := *current
+	profile := &candidate
 	profile.ProfileName = input.ProfileName
 	profile.UserDataDir = input.UserDataDir
 	profile.CoreId = normalizeProfileCoreID(input.CoreId)
@@ -55,10 +57,12 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 	profile.UpdatedAt = time.Now().Format(time.RFC3339)
 
 	log.Info("浏览器配置更新", logger.F("profile_id", profileId), logger.F("profile_name", input.ProfileName))
-	if err := m.SaveProfiles(); err != nil {
+	// 单条更新：不重写全库，避免实例量大时保存变慢。
+	if err := m.saveProfile(profile); err != nil {
 		return nil, err
 	}
-	return profile, nil
+	*current = candidate
+	return current, nil
 }
 
 // SetKeywords 设置实例关键字（独立接口，不影响其他字段）
@@ -68,16 +72,19 @@ func (m *Manager) SetKeywords(profileId string, keywords []string) (*Profile, er
 	m.Mutex.Lock()
 	defer m.Mutex.Unlock()
 
-	profile, exists := m.Profiles[profileId]
+	current, exists := m.Profiles[profileId]
 	if !exists {
 		return nil, fmt.Errorf("profile not found")
 	}
+	candidate := *current
+	profile := &candidate
 	profile.Keywords = append([]string{}, keywords...)
 	profile.UpdatedAt = time.Now().Format(time.RFC3339)
 
 	log.Info("关键字更新", logger.F("profile_id", profileId))
-	if err := m.SaveProfiles(); err != nil {
+	if err := m.saveProfile(profile); err != nil {
 		return nil, err
 	}
-	return profile, nil
+	*current = candidate
+	return current, nil
 }

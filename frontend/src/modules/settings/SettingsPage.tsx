@@ -21,6 +21,7 @@ import {
 import type { AutomationNodeSource, AutomationRuntimeCheck, AutomationState, AutomationSystemNodeProbe } from './api'
 import { AutomationSettingsCard } from './components/AutomationSettingsCard'
 import { DataDirectorySettingsCard } from './components/DataDirectorySettingsCard'
+import { AppUpdateCard } from './components/AppUpdateCard'
 import { useSettingsProgressEffects } from './hooks/useSettingsProgressEffects'
 import { SettingsAdvancedCard, SettingsBasicFeatureCards } from './components/SettingsGeneralCards'
 import { defaultSettings } from './types'
@@ -296,6 +297,7 @@ export function SettingsPage() {
         </div>
       </Card>
 
+      <AppUpdateCard />
       <Card title="主题">
         <ThemeSwitcher />
       </Card>

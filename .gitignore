@@ -59,6 +59,7 @@ publish/output/
 
 # Internal docs / scratch files
 docs/*
+!docs/proxy-connector-stacks.md
 !docs/release-windows.md
 !docs/github-release-template.md
 !docs/build-and-release-checklist.md

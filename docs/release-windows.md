@@ -2,6 +2,12 @@
 
 当前版本为 **v1.9.4**。本次提供 Windows x64 本地程序、NSIS 安装包、便携 ZIP 和 SHA-256 校验清单。
 
+## 推送后自动发布
+
+推送到 `main` 后，GitHub Actions 运行 Go 测试、静态检查、前端生产构建、桌面桥接测试和打包检查，并比较本次提交与上一个正式 Release 的产品文件。仅更新文档或测试时跳过发布。产品有变化时优先使用 `wails.json` 中更高的正式版本号，否则递增最近正式版本的补丁号。
+
+Windows 安装包、独立程序、便携 ZIP 和 SHA-256 清单先上传到草稿。通过完整性检查后公开 Release，客户端才会收到新版通知。失败可以重跑同一提交；已公开的同版本附件受到保护。Linux 和 macOS 打包保留独立手动入口，Windows 正式发布独立运行。
+
 ## 构建
 
 需要 Go、Node.js/npm、Wails CLI、WebView2 和 NSIS。脚本优先使用仓库 `.local-tools` 内的工具链；NSIS 也可通过 `MAKENSIS_PATH`、`NSIS_PATH` 或 `NSIS_HOME` 指定。

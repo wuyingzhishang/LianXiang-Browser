@@ -2,19 +2,47 @@ package backend
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const (
-	latestReleaseAPIURL = "https://api.github.com/repos/black-ant/Ant-Browser/releases/latest"
-	updateCheckTimeout  = 5 * time.Second
+	updateRepository    = "wuyingzhishang/LianXiang-Browser"
+	updateReleasesURL   = "https://github.com/" + updateRepository + "/releases"
+	latestReleaseAPIURL = "https://api.github.com/repos/" + updateRepository + "/releases/latest"
+	updateCheckTimeout  = 12 * time.Second
 )
+
+var stableUpdateTag = regexp.MustCompile(`^[vV]?[0-9]+\.[0-9]+\.[0-9]+(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
+
+// Both the settings page and installer revalidate against the same GitHub quota.
+var releaseChecks updateCheckBackoff
+
+type updateCheckBackoff struct {
+	mu        sync.Mutex
+	retryAtMs int64
+}
+
+func (b *updateCheckBackoff) check(ctx context.Context, version, endpoint string, client *http.Client) updateCheckResult {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if time.Now().UnixMilli() < b.retryAtMs {
+		return limitedUpdateCheck(version, b.retryAtMs)
+	}
+	result := checkForUpdates(ctx, version, endpoint, client)
+	b.retryAtMs = result.RetryAtMs
+	return result
+}
 
 type updateCheckResult struct {
 	OK              bool
@@ -22,24 +50,55 @@ type updateCheckResult struct {
 	LatestVersion   string
 	UpdateAvailable bool
 	ReleaseURL      string
+	InstallerURL    string
+	InstallerSHA256 string
+	InstallerSize   int64
+	RetryAtMs       int64
 	Error           string
 }
 
 type githubLatestRelease struct {
-	TagName     string `json:"tag_name"`
-	HTMLURL     string `json:"html_url"`
+	TagName    string              `json:"tag_name"`
+	Draft      bool                `json:"draft"`
+	Prerelease bool                `json:"prerelease"`
+	Assets     []githubUpdateAsset `json:"assets"`
+}
+
+type githubUpdateAsset struct {
+	Name        string `json:"name"`
+	State       string `json:"state"`
+	Size        int64  `json:"size"`
+	Digest      string `json:"digest"`
+	DownloadURL string `json:"browser_download_url"`
 }
 
 // CheckForUpdates 检查 GitHub Releases 中的最新稳定版本。
 func (a *App) CheckForUpdates() map[string]interface{} {
-	result := checkForUpdates(context.Background(), a.appVersion(), latestReleaseAPIURL, &http.Client{Timeout: updateCheckTimeout})
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	client := &http.Client{Timeout: updateCheckTimeout, Transport: proxyCoreDirectTransport()}
+	defer client.CloseIdleConnections()
+	result := releaseChecks.check(ctx, a.appVersion(), latestReleaseAPIURL, client)
+	reason := ""
+	if result.UpdateAvailable {
+		if result.InstallerURL == "" {
+			reason = "此版本尚未发布可校验的 Windows 安装包"
+		} else if _, err := installedUpdateExecutable(); err != nil {
+			reason = err.Error()
+		}
+	}
 	return map[string]interface{}{
-		"ok":              result.OK,
-		"currentVersion":  result.CurrentVersion,
-		"latestVersion":   result.LatestVersion,
-		"updateAvailable": result.UpdateAvailable,
-		"releaseUrl":      result.ReleaseURL,
-		"error":           result.Error,
+		"ok":                       result.OK,
+		"currentVersion":           result.CurrentVersion,
+		"latestVersion":            result.LatestVersion,
+		"updateAvailable":          result.UpdateAvailable,
+		"releaseUrl":               result.ReleaseURL,
+		"canInstall":               result.UpdateAvailable && reason == "",
+		"installUnavailableReason": reason,
+		"retryAtMs":                result.RetryAtMs,
+		"error":                    result.Error,
 	}
 }
 
@@ -57,7 +116,7 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 	}
 	request.Header.Set("Accept", "application/vnd.github+json")
 	request.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	request.Header.Set("User-Agent", "Ant-Browser/"+result.CurrentVersion)
+	request.Header.Set("User-Agent", "LianXiangBrowser/"+result.CurrentVersion)
 
 	if client == nil {
 		client = &http.Client{Timeout: updateCheckTimeout}
@@ -70,6 +129,9 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
+		if retryAt := githubUpdateRetryAt(response, time.Now()); !retryAt.IsZero() {
+			return limitedUpdateCheck(result.CurrentVersion, retryAt.UnixMilli())
+		}
 		result.Error = fmt.Sprintf("更新服务返回 HTTP %d", response.StatusCode)
 		return result
 	}
@@ -80,12 +142,12 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 		return result
 	}
 
-	result.LatestVersion = normalizeUpdateVersion(release.TagName)
-	result.ReleaseURL = strings.TrimSpace(release.HTMLURL)
-	if result.LatestVersion == "" {
-		result.Error = "最新 Release 缺少有效版本号"
+	if release.Draft || release.Prerelease || !stableUpdateTag.MatchString(release.TagName) {
+		result.Error = "更新服务未返回有效的稳定版本"
 		return result
 	}
+	result.LatestVersion = normalizeUpdateVersion(release.TagName)
+	result.ReleaseURL = updateReleasesURL + "/tag/" + release.TagName
 
 	comparison, err := compareUpdateVersions(result.CurrentVersion, result.LatestVersion)
 	if err != nil {
@@ -94,7 +156,86 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 	}
 	result.OK = true
 	result.UpdateAvailable = comparison < 0
+	if result.UpdateAvailable {
+		release.selectInstaller(&result)
+	}
 	return result
+}
+
+func limitedUpdateCheck(version string, retryAtMs int64) updateCheckResult {
+	return updateCheckResult{
+		CurrentVersion: normalizeUpdateVersion(version),
+		RetryAtMs:      retryAtMs,
+		Error:          fmt.Sprintf("GitHub 更新检查已限流，可在 %s 后重试", time.UnixMilli(retryAtMs).Local().Format("2006-01-02 15:04:05")),
+	}
+}
+
+// GitHub reports primary limits with a reset timestamp and secondary limits with
+// Retry-After or a rate-limit message. An unrelated 403 must remain an ordinary error.
+func githubUpdateRetryAt(response *http.Response, now time.Time) time.Time {
+	if response.StatusCode != http.StatusTooManyRequests && response.StatusCode != http.StatusForbidden {
+		return time.Time{}
+	}
+	header := response.Header
+	retryAfter := strings.TrimSpace(header.Get("Retry-After"))
+	remaining := strings.TrimSpace(header.Get("X-RateLimit-Remaining"))
+	exhausted := remaining == "0"
+	if response.StatusCode == http.StatusForbidden && !exhausted && retryAfter == "" {
+		var body struct{ Message string }
+		if err := json.NewDecoder(io.LimitReader(response.Body, 16<<10)).Decode(&body); err != nil ||
+			!strings.Contains(strings.ToLower(body.Message), "rate limit") {
+			return time.Time{}
+		}
+	}
+	var retryAt time.Time
+	if delay, err := strconv.ParseUint(retryAfter, 10, 32); err == nil {
+		retryAt = now.Add(time.Duration(delay) * time.Second)
+	} else if date, err := http.ParseTime(retryAfter); err == nil {
+		retryAt = date
+	}
+	if exhausted || remaining == "" {
+		if reset, err := strconv.ParseUint(header.Get("X-RateLimit-Reset"), 10, 40); err == nil {
+			resetAt := time.Unix(int64(reset), 0)
+			if resetAt.After(retryAt) {
+				retryAt = resetAt
+			}
+		}
+	}
+	if !retryAt.After(now) {
+		return now.Add(time.Minute)
+	}
+	return retryAt
+}
+
+func (release githubLatestRelease) selectInstaller(result *updateCheckResult) {
+	version := strings.TrimPrefix(strings.TrimPrefix(release.TagName, "v"), "V")
+	name := "LianXiangBrowser-Setup-" + version + ".exe"
+	expectedURL := updateReleasesURL + "/download/" + release.TagName + "/" + name
+	for _, asset := range release.Assets {
+		if asset.Name != name || asset.State != "uploaded" || asset.Size <= 0 || asset.Size > 1<<30 {
+			continue
+		}
+		assetURL, err := url.Parse(asset.DownloadURL)
+		if err != nil {
+			continue
+		}
+		// GitHub can encode the '+' in release tags and asset names.
+		assetURL.RawPath = ""
+		if assetURL.String() != expectedURL {
+			continue
+		}
+		digest, ok := strings.CutPrefix(asset.Digest, "sha256:")
+		if !ok || len(digest) != sha256.Size*2 {
+			continue
+		}
+		if _, err := hex.DecodeString(digest); err != nil {
+			continue
+		}
+		result.InstallerURL = expectedURL
+		result.InstallerSHA256 = strings.ToLower(digest)
+		result.InstallerSize = asset.Size
+		return
+	}
 }
 
 func normalizeUpdateVersion(value string) string {

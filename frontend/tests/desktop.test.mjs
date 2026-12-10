@@ -211,3 +211,87 @@ test('business modules cannot bypass the desktop boundary', async () => {
   }
   await inspect(root)
 })
+
+test('a release notification never installs until requested and a second click cannot start another download', async t => {
+  const versions = []
+  let finishInstall
+  const release = { ok: true, currentVersion: '1.9.4', latestVersion: '1.9.5', updateAvailable: true, canInstall: true }
+  setWails(t, {
+    CheckForUpdates: async () => release,
+    DownloadAndInstallUpdate: version => {
+      versions.push(version)
+      return new Promise(resolve => { finishInstall = resolve })
+    },
+  })
+  const { useAppUpdate } = await import('../src/modules/settings/appUpdate.ts')
+  t.after(() => useAppUpdate.setState(useAppUpdate.getInitialState(), true))
+  const { check, install } = useAppUpdate.getState()
+  assert.equal((await check()).latestVersion, '1.9.5')
+  assert.deepEqual(versions, [])
+  const download = install()
+  await tick()
+  assert.equal(useAppUpdate.getState().phase, 'downloading')
+  await install()
+  assert.equal(await check(), null)
+  assert.deepEqual(versions, ['1.9.5'])
+  finishInstall()
+  await download
+  assert.equal(useAppUpdate.getState().phase, 'restarting')
+})
+
+test('an unavailable release or failed check cannot start an install and a failed download can be retried', async t => {
+  let release = { ok: true, currentVersion: '1.9.4', latestVersion: '1.9.5', updateAvailable: true, canInstall: false }
+  let attempts = 0
+  setWails(t, {
+    CheckForUpdates: async () => release,
+    DownloadAndInstallUpdate: async () => { if (++attempts === 1) throw '安装包校验失败' },
+  })
+  const { useAppUpdate } = await import('../src/modules/settings/appUpdate.ts')
+  t.after(() => useAppUpdate.setState(useAppUpdate.getInitialState(), true))
+  const { check, install } = useAppUpdate.getState()
+  await check()
+  await install()
+  assert.equal(attempts, 0)
+  release.canInstall = true
+  await check()
+  const lastSuccessfulResult = useAppUpdate.getState().result
+  const verified = release
+  release = { ok: false, error: '网络不可用' }
+  await check()
+  await install()
+  assert.equal(attempts, 0)
+  assert.equal(useAppUpdate.getState().checkError, '网络不可用')
+  assert.equal(useAppUpdate.getState().result, lastSuccessfulResult)
+  release = verified
+  await check()
+  await install()
+  assert.equal(useAppUpdate.getState().phase, 'idle')
+  assert.equal(useAppUpdate.getState().installError, '安装包校验失败')
+  await install()
+  assert.equal(attempts, 2)
+  assert.equal(useAppUpdate.getState().phase, 'restarting')
+})
+
+test('a rate-limited update check keeps the previous result and honors the retry time', async t => {
+  let attempts = 0
+  const retryAtMs = Date.now() + 60_000
+  const success = { ok: true, currentVersion: '1.9.4', latestVersion: '1.9.5', updateAvailable: true, canInstall: true }
+  setWails(t, { CheckForUpdates: async () => ++attempts === 2 ? { ok: false, error: '限流', retryAtMs } : success })
+  const { useAppUpdate } = await import('../src/modules/settings/appUpdate.ts')
+  t.after(() => useAppUpdate.setState(useAppUpdate.getInitialState(), true))
+  const { check } = useAppUpdate.getState()
+  const previous = await check()
+  await check()
+  assert.equal(useAppUpdate.getState().retryAtMs, retryAtMs)
+  assert.equal(useAppUpdate.getState().result, previous)
+  assert.equal(await check(), null)
+  assert.equal(attempts, 2)
+  const clock = t.mock.method(Date, 'now', () => retryAtMs + 1)
+  try {
+    assert.equal((await check()).latestVersion, '1.9.5')
+    assert.equal(useAppUpdate.getState().retryAtMs, 0)
+    assert.equal(useAppUpdate.getState().checkError, '')
+  } finally {
+    clock.mock.restore()
+  }
+})

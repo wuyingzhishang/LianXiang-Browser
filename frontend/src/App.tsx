@@ -9,6 +9,7 @@ import { lazyNamed } from "./routes/lazyNamed";
 import { useNotificationStore } from "./store/notificationStore";
 import { useBackupStore } from "./store/backupStore";
 import { installDesktopOperationLogger } from "./utils/desktopOperationLogger";
+import { useAppUpdateMonitor } from "./modules/settings/hooks/useAppUpdateMonitor";
 import {
   Environment,
   EventsOn,
@@ -318,6 +319,7 @@ function App() {
   }, []);
   useDesktopNotifications();
   useGlobalErrorNotifications();
+  useAppUpdateMonitor();
   const [quickLaunchOpen, setQuickLaunchOpen] = useState(false);
   const routeFallback = (
     <div className="flex min-h-[240px] items-center justify-center py-10">

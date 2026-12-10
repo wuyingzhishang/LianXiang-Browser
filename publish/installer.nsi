@@ -46,17 +46,7 @@ Unicode True
   FileWrite ${HANDLE} "}$\r$\n"
   FileWrite ${HANDLE} "$$procs = @(Get-LianXiangBrowserProcesses)$\r$\n"
   FileWrite ${HANDLE} "if (-not $$procs -or $$procs.Count -eq 0) { exit 0 }$\r$\n"
-  FileWrite ${HANDLE} "$$coreProcs = @($$procs | Where-Object { $$coreNames -contains $$_.Name.ToLowerInvariant() })$\r$\n"
-  FileWrite ${HANDLE} "$$killed = @()$\r$\n"
-  FileWrite ${HANDLE} "foreach ($$proc in $$coreProcs) {$\r$\n"
-  FileWrite ${HANDLE} "  Stop-Process -Id $$proc.ProcessId -Force -ErrorAction SilentlyContinue$\r$\n"
-  FileWrite ${HANDLE} "  if ($$?) { $$killed += ($$proc.Name + '#' + $$proc.ProcessId) }$\r$\n"
-  FileWrite ${HANDLE} "}$\r$\n"
-  FileWrite ${HANDLE} "if ($$killed.Count -gt 0) {$\r$\n"
-  FileWrite ${HANDLE} "  Write-Host ('killed leftover cores: ' + ($$killed -join ', '))$\r$\n"
-  FileWrite ${HANDLE} "  Start-Sleep -Milliseconds 600$\r$\n"
-  FileWrite ${HANDLE} "}$\r$\n"
-  FileWrite ${HANDLE} "$$left = @(Get-AntBrowserProcesses)$\r$\n"
+  FileWrite ${HANDLE} "$$left = @(Get-LianXiangBrowserProcesses)$\r$\n"
   FileWrite ${HANDLE} "if (-not $$left -or $$left.Count -eq 0) { exit 0 }$\r$\n"
   FileWrite ${HANDLE} "$$names = ($$left | ForEach-Object { $$_.Name + '#' + $$_.ProcessId }) -join ', '$\r$\n"
   FileWrite ${HANDLE} "Write-Host ('running: ' + $$names)$\r$\n"
@@ -89,6 +79,7 @@ retry_powershell:
     Goto done
   ${EndIf}
 
+  IfSilent install_abort 0
   MessageBox MB_YESNO|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程。$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n点击“是”结束这些进程并继续安装；点击“否”先从窗口或托盘菜单正常退出应用后重新检查。" IDYES force_powershell IDNO retry_powershell
 
 force_powershell:
@@ -220,9 +211,26 @@ FunctionEnd
 Var InstallScope
 Var ElevationAttempted
 Var NeedElevation
+Var UpdateRoot
 
 ; .onInit：老用户沿用原安装路径（机器级，需要管理员）；新用户装到当前用户目录（免 UAC）。
 Function .onInit
+  ${GetParameters} $2
+  ${GetOptions} $2 "/LXROOT=" $UpdateRoot
+  ${If} $UpdateRoot != ""
+    ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "InstallLocation"
+    ${If} $0 == $UpdateRoot
+      StrCpy $InstallScope "machine"
+    ${Else}
+      ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
+      ${If} $0 != $UpdateRoot
+        Abort "更新路径与安装记录不一致"
+      ${EndIf}
+      StrCpy $InstallScope "user"
+    ${EndIf}
+    StrCpy $INSTDIR "$UpdateRoot"
+    Return
+  ${EndIf}
   StrCpy $InstallScope "user"
   StrCpy $ElevationAttempted ""
   ${If} ${FileExists} "${ELEVATE_FLAG_INSTALL}"
@@ -385,7 +393,9 @@ Section "链享浏览器 (required)" SecMain
     SetShellVarContext current
   ${EndIf}
   Call CloseInstalledProcesses
-  Call PreserveLegacyBackupLocalConfig
+  ${If} $UpdateRoot == ""
+    Call PreserveLegacyBackupLocalConfig
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File "${STAGINGDIR}\${PRODUCT_EXE}"
   File /oname=${PRODUCT_ICON} "..\build\windows\icon.ico"
@@ -395,6 +405,7 @@ Section "链享浏览器 (required)" SecMain
 !else
   !echo "Warning: ${STAGINGDIR}\\config.yaml not found, installer will use runtime defaults."
 !endif
+  ${If} $UpdateRoot == ""
 !if /FileExists "${STAGINGDIR}\chrome\*"
   SetOutPath "$INSTDIR\chrome"
   File /r "${STAGINGDIR}\chrome\*"
@@ -403,6 +414,7 @@ Section "链享浏览器 (required)" SecMain
   CreateDirectory "$INSTDIR\data"
   SetOutPath "$INSTDIR\data\diagnostics"
   File /r "${STAGINGDIR}\data\diagnostics\*"
+  ${EndIf}
   SetOutPath "$INSTDIR"
   WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayName"     "${PRODUCT_NAME}"
   WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayVersion"  "${VERSION}"
@@ -415,7 +427,9 @@ Section "链享浏览器 (required)" SecMain
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ; 诊断看护注册的是系统级计划任务，需要管理员；用户级安装跳过，不影响主功能。
   ${If} $InstallScope == "machine"
-    Call RegisterDiagnosticsWatcher
+    ${If} $UpdateRoot == ""
+      Call RegisterDiagnosticsWatcher
+    ${EndIf}
   ${Else}
     DetailPrint "用户级安装：跳过系统级诊断看护注册（需要管理员权限）"
   ${EndIf}

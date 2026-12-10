@@ -346,6 +346,8 @@ export function DeleteBrowserProxyVirtualGroup(arg1:string):Promise<void>;
 
 export function DeleteGroup(arg1:string):Promise<void>;
 
+export function DownloadAndInstallUpdate(arg1:string):Promise<void>;
+
 export function FetchRemoteAuthorProfile(arg1:string,arg2:number):Promise<Record<string, any>>;
 
 export function ForceQuit():Promise<void>;

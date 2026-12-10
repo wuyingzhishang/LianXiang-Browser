@@ -324,7 +324,7 @@ function Build-WindowsBinary {
 
     $previousGoProxy = $env:GOPROXY
     try {
-        $env:GOPROXY = "https://goproxy.cn,direct"
+        if (-not $previousGoProxy -and -not $env:GITHUB_ACTIONS) { $env:GOPROXY = "https://goproxy.cn,direct" }
         Push-Location (Join-Path $repoRoot "frontend")
         try {
             Write-Host "[Windows] 预检前端依赖..."
