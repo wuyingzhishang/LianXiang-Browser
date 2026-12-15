@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
-import { ThemeType, DEFAULT_THEME } from './types'
+import { createContext, useContext, useLayoutEffect, useState, ReactNode } from 'react'
+import { ThemeType, DEFAULT_THEME, themeConfigs } from './types'
 
 interface ThemeContextValue {
   theme: ThemeType
@@ -19,10 +19,7 @@ export function ThemeProvider({ children, defaultTheme = DEFAULT_THEME }: ThemeP
   const [theme, setThemeState] = useState<ThemeType>(() => {
     // 从 localStorage 读取保存的主题
     const saved = localStorage.getItem(THEME_STORAGE_KEY)
-    if (saved && ['dark', 'light', 'cream', 'mint', 'ocean'].includes(saved)) {
-      return saved as ThemeType
-    }
-    return defaultTheme
+    return themeConfigs.find(config => config.id === saved)?.id ?? defaultTheme
   })
 
   const setTheme = (newTheme: ThemeType) => {
@@ -31,7 +28,7 @@ export function ThemeProvider({ children, defaultTheme = DEFAULT_THEME }: ThemeP
   }
 
   // 应用主题到 document
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
 

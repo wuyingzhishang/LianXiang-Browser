@@ -56,31 +56,49 @@ class ReleaseTests(unittest.TestCase):
     def test_publish_validates_remote_checksums_before_exposing_draft(self):
         root = Path("release-artifacts")
         root.mkdir()
-        files = [root / "fixture.exe"]
-        files[0].write_bytes(b"MZ")
-        digest = "sha256:" + hashlib.sha256(b"MZ").hexdigest()
+        installer = root / "LianXiangBrowser-Setup-1.9.5.exe"
+        files = [installer, root / "LianXiangBrowser-1.9.5-windows-amd64.exe",
+                 root / "LianXiangBrowser-1.9.5-windows-amd64-portable.zip"]
+        digest = hashlib.sha256(b"MZ").hexdigest()
+        for path in files:
+            path.write_bytes(b"MZ")
+        (root / "SHA256SUMS.txt").write_text("".join(f"{digest}  {p.name}\n" for p in files))
         calls = []
+        uploaded = []
+
         def fake_run(*args):
             calls.append(args)
             if args[:2] == ("git", "rev-parse"):
                 return "fixture-commit"
             if args[:3] == ("gh", "release", "list"):
                 return "[]"
+            if args[:3] == ("gh", "release", "upload"):
+                uploaded[:] = [Path(p) for p in args[4:-1]]
             if args[-1] == "assets,isDraft":
-                return json.dumps({"assets": [{"state": "uploaded", "size": 2, "name": "fixture.exe"}], "isDraft": True})
+                assets = [{"state": "uploaded", "size": p.stat().st_size, "name": p.name} for p in uploaded]
+                return json.dumps({"assets": assets, "isDraft": True})
             if args[-1] == "databaseId":
                 return '{"databaseId": 42}'
             if args[:2] == ("gh", "api"):
-                return json.dumps([{"name": "fixture.exe", "digest": remote_digest}])
+                return json.dumps([{"name": p.name, "digest": "wrong" if p.name == corrupt else
+                                    "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()} for p in uploaded])
             return ""
 
-        with patch.dict(os.environ, {"VERSION": "1.9.5", "GITHUB_REF_TYPE": "branch", "GITHUB_REPOSITORY": "fixture/repo"}), patch.object(release, "verify_packages", return_value=files), patch.object(release, "run", side_effect=fake_run):
-            remote_digest = "wrong"
-            with self.assertRaises(ValueError):
-                release.publish()
-            self.assertFalse(any(c[:3] == ("gh", "release", "edit") for c in calls))
-            remote_digest = digest
+        env = {"VERSION": "1.9.5", "GITHUB_REF_TYPE": "branch", "GITHUB_REPOSITORY": "fixture/repo"}
+        with patch.dict(os.environ, env), patch.object(release, "run", side_effect=fake_run):
+            for corrupt in (installer.name, "latest.json"):
+                with self.assertRaises(ValueError):
+                    release.publish()
+                self.assertFalse(any(c[:3] == ("gh", "release", "edit") for c in calls))
+            corrupt = None
             release.publish()
+            self.assertEqual(len(uploaded), 5)
+            manifest = json.loads(Path("latest.json").read_text())
+            self.assertEqual(manifest["tag_name"], "v1.9.5")
+            self.assertEqual(manifest["assets"][0]["digest"], "sha256:" + digest)
+            self.assertEqual(manifest["assets"][0]["size"], 2)
+            self.assertEqual(manifest["assets"][0]["browser_download_url"],
+                             "https://github.com/fixture/repo/releases/download/v1.9.5/" + installer.name)
             self.assertEqual(calls[-1], ("gh", "release", "edit", "v1.9.5", "--draft=false", "--latest"))
 
     def test_packages(self):

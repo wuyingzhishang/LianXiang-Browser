@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Environment, EventsOn } from '../../../desktop'
 import { toast } from '../../../shared/components/Toast'
-import { useAppUpdate } from '../appUpdate'
+import { useAppUpdate, reportUpdateProgress } from '../appUpdate'
 
 const CHECK_INTERVAL_MS = 60 * 60 * 1000
 
@@ -11,6 +11,7 @@ export function useAppUpdateMonitor() {
     let timer: number | undefined
     let unsubscribe: (() => void) | undefined
     let stopBackoffListener: (() => void) | undefined
+    const stopProgress = EventsOn('app:update:progress', reportUpdateProgress)
     let automatic = false
     let notifiedVersion = ''
 
@@ -53,6 +54,7 @@ export function useAppUpdateMonitor() {
       mounted = false
       unsubscribe?.()
       stopBackoffListener?.()
+      stopProgress()
       window.clearTimeout(timer)
     }
   }, [])

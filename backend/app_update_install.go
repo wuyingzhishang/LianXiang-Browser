@@ -38,9 +38,7 @@ func (a *App) DownloadAndInstallUpdate(version string) error {
 		return err
 	}
 	defer client.CloseIdleConnections()
-	checkCtx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
-	result := releaseChecks.check(checkCtx, a.appVersion(), latestReleaseAPIURL, client)
-	cancel()
+	result := releaseChecks.latest(ctx, a.appVersion(), latestManifestURL, latestReleaseAPIURL, client)
 	if !result.OK {
 		if result.RetryAtMs > 0 {
 			a.emitRuntimeEvent("app:update:rate-limit", result.RetryAtMs, result.Error)
@@ -55,7 +53,9 @@ func (a *App) DownloadAndInstallUpdate(version string) error {
 		return err
 	}
 	path := filepath.Join(dir, "setup.exe")
-	if err := downloadVerifiedUpdate(ctx, client, result.InstallerURL, result.InstallerSHA256, result.InstallerSize, path); err != nil {
+	if err := downloadVerifiedUpdate(ctx, client, result.InstallerURL, result.InstallerSHA256, result.InstallerSize, path, func(percent int64) {
+		a.emitRuntimeEvent("app:update:progress", percent)
+	}); err != nil {
 		os.RemoveAll(dir)
 		return err
 	}
@@ -67,7 +67,7 @@ func (a *App) DownloadAndInstallUpdate(version string) error {
 	return nil
 }
 
-func downloadVerifiedUpdate(ctx context.Context, client *http.Client, url, digest string, size int64, path string) error {
+func downloadVerifiedUpdate(ctx context.Context, client *http.Client, url, digest string, size int64, path string, progress func(int64)) error {
 	if len(digest) != 64 || size <= 0 || size > 1<<30 {
 		return fmt.Errorf("安装包缺少有效校验信息")
 	}
@@ -88,7 +88,8 @@ func downloadVerifiedUpdate(ctx context.Context, client *http.Client, url, diges
 		return err
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, size+1))
+	writer := &updateProgressWriter{Writer: io.MultiWriter(f, h), size: size, report: progress}
+	n, err := io.Copy(writer, io.LimitReader(resp.Body, size+1))
 	closeErr := f.Close()
 	if err != nil {
 		return err
@@ -99,5 +100,25 @@ func downloadVerifiedUpdate(ctx context.Context, client *http.Client, url, diges
 	if n != size || !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), digest) {
 		return fmt.Errorf("安装包大小或 SHA-256 校验失败")
 	}
+	if progress != nil {
+		progress(100)
+	}
 	return nil
+}
+
+// Reserve 100 for a verified file, and avoid flooding the desktop event loop.
+type updateProgressWriter struct {
+	io.Writer
+	size, written, last int64
+	report              func(int64)
+}
+
+func (w *updateProgressWriter) Write(data []byte) (int, error) {
+	n, err := w.Writer.Write(data)
+	w.written += int64(n)
+	if percent := w.written * 100 / w.size; w.report != nil && percent > w.last && percent < 100 {
+		w.last = percent
+		w.report(percent)
+	}
+	return n, err
 }

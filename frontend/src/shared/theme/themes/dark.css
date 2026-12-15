@@ -4,16 +4,16 @@
   --color-bg-base: #0c0c0e;
   --color-bg-surface: #18181b;
   --color-bg-elevated: #27272a;
-  --color-bg-muted: #27272a;
+  --color-bg-muted: #323238;
   --color-bg-subtle: #18181b;
 
-  --color-border-default: #27272a;
+  --color-border-default: #414149;
   --color-border-muted: #1f1f23;
   --color-border-strong: #3f3f46;
 
   --color-text-primary: #fafafa;
   --color-text-secondary: #a1a1aa;
-  --color-text-muted: #71717a;
+  --color-text-muted: #a1a1ab;
   --color-text-inverse: #18181b;
 
   --color-accent: #fafafa;

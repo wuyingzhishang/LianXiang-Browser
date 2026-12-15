@@ -240,3 +240,37 @@ func TestCompareUpdateVersionsHandlesPrerelease(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateManifestAndFallback(t *testing.T) {
+	const valid = `{"tag_name":"v1.9.7","assets":[{"name":"LianXiangBrowser-Setup-1.9.7.exe","size":20,"state":"uploaded","digest":"sha256:081df390c5f4ac8fc087a39303b43a6324d5ac7399affa7114dbf678ecfa4fce","browser_download_url":"https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.7/LianXiangBrowser-Setup-1.9.7.exe"}]}`
+	for _, tc := range []struct {
+		name, body string
+		fallback   bool
+	}{
+		{"valid", valid, false},
+		{"missing", "", true},
+		{"malformed", "<html>", true},
+		{"bad asset", strings.Replace(valid, "github.com", "example.org", 1), true},
+		{"incomplete", `{"tag_name":"v1.9.7"}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/latest.json" {
+					if tc.body == "" {
+						http.NotFound(w, r)
+						return
+					}
+					io.WriteString(w, tc.body)
+					return
+				}
+				io.WriteString(w, `{"tag_name":"v1.9.6"}`)
+			}))
+			defer server.Close()
+			var checks updateCheckBackoff
+			result := checks.latest(context.Background(), "1.9.6", server.URL+"/latest.json", server.URL, server.Client())
+			if !result.OK || result.UpdateAvailable == tc.fallback || (result.InstallerURL == "") != tc.fallback {
+				t.Fatalf("unexpected release: %+v", result)
+			}
+		})
+	}
+}

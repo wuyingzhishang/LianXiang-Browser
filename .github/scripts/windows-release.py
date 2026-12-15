@@ -94,12 +94,27 @@ def verify_packages(folder, number):
     return sorted(folder.iterdir())
 
 
+def write_update_manifest(folder, tag, number):
+    if version(tag) != version(number):
+        raise ValueError("Installer version does not match the release tag")
+    installer = folder / f"LianXiangBrowser-Setup-{number}.exe"
+    repo = os.environ["GITHUB_REPOSITORY"]
+    asset = {"name": installer.name, "state": "uploaded", "size": installer.stat().st_size,
+             "digest": "sha256:" + hashlib.sha256(installer.read_bytes()).hexdigest(),
+             "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{installer.name}"}
+    # Keep the four verified build inputs unchanged for retries.
+    path = folder.parent / "latest.json"
+    path.write_text(json.dumps({"tag_name": tag, "assets": [asset]}, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
 def publish():
     number = os.environ["VERSION"]
     version(number)
     tag = os.environ["GITHUB_REF_NAME"] if os.getenv("GITHUB_REF_TYPE") == "tag" else "v" + number
     sha = run("git", "rev-parse", "HEAD")
     assets = verify_packages(Path("release-artifacts"), number)
+    assets.append(write_update_manifest(Path("release-artifacts"), tag, number))
     # An existing tag is immutable, including on a retry of a failed upload.
     tagref = "refs/tags/" + tag
     if run("git", "ls-remote", "--refs", "origin", tagref):

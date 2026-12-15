@@ -4,7 +4,7 @@
   "version": "1.9.6",
   "type": "module",
   "scripts": {
-    "test:desktop": "node --test tests/desktop.test.mjs",
+    "test:desktop": "node --test tests/desktop.test.mjs tests/closePreference.test.mjs",
     "ensure:native": "node ./scripts/ensure-rollup-native.mjs",
     "postinstall": "npm run ensure:native",
     "dev": "node ./scripts/dev-watcher.mjs",

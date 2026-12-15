@@ -1,6 +1,69 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Inspect NSIS without running setup, closing processes or changing scheduled tasks.
+function Test-InstallerPowerShell([string[]]$Lines) {
+    $code = @($Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^[;#]' })
+    $source = $code -join "`n"
+    $runner = @(
+        '!macro RunSetupPowerShell SCRIPT ARGS RESULT'
+        'nsExec::ExecToLog ''"${POWERSHELL_EXE}" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${SCRIPT}" ${ARGS}'''
+        'Pop ${RESULT}'
+        '!macroend'
+    ) -join "`n"
+    if (-not $source.Contains($runner)) { throw 'Expected hidden PowerShell and exactly one nsExec result pop' }
+    $launches = @($code -match '^(?:Exec\w*|nsExec::\w+)\s+.*(?:powershell|pwsh|\.ps1\b)')
+    if ($launches.Count -ne 1 -or @($code -match '^!insertmacro RunSetupPowerShell\b').Count -ne 6) {
+        throw 'All six PowerShell calls must use the shared runner without direct launches'
+    }
+
+    $functions = @{}
+    foreach ($match in [regex]::Matches($source, '(?ms)^Function (\S+)\n(.*?)^FunctionEnd$')) {
+        $functions[$match.Groups[1].Value] = $match.Groups[2].Value
+    }
+    foreach ($prefix in @('', 'un.')) {
+        $name = $prefix + 'CloseInstalledProcesses'
+        $body = $functions[$name]
+        $exclude = if ($prefix) { '"$INSTDIR\Uninstall.exe"' } else { '""' }
+        $abort = if ($prefix) { 'uninstall_abort' } else { 'install_abort' }
+        if ($code -notcontains "Call $name" -or -not $body.Contains("${abort}:`nAbort ")) {
+            throw "Missing process check or abort path for $name"
+        }
+        # LogicLib == compares strings. An integer comparison can treat nsExec's "error" as zero.
+        foreach ($force in @('', ' -Force')) {
+            $call = '!insertmacro RunSetupPowerShell "$0" ''-InstallDir "$INSTDIR" -ExcludePath {0}{1}'' $2' -f $exclude, $force
+            $check = @($call, '${If} $2 == 0', 'Goto done', '${EndIf}') -join "`n"
+            if ($force) {
+                $check = "force_powershell:`n$check`nMessageBox MB_RETRYCANCEL"
+            } else {
+                if (-not $prefix) { $check += "`nIfSilent install_abort 0" }
+                $check += "`nMessageBox MB_YESNO"
+            }
+            if (-not $body.Contains($check)) { throw "Unexpected exit handling in $name for $call" }
+        }
+    }
+
+    $watcher = '"$INSTDIR\data\diagnostics\install-lianxiang-browser-diagnostics-watcher.ps1"'
+    foreach ($name in @('RegisterDiagnosticsWatcher', 'un.UnregisterDiagnosticsWatcher')) {
+        $body = $functions[$name]
+        $uninstall = $name -eq 'un.UnregisterDiagnosticsWatcher'
+        $flag = if ($uninstall) { ' -Uninstall' } else { '' }
+        $call = '!insertmacro RunSetupPowerShell {0} ''-InstallDir "$INSTDIR"{1}'' $0' -f $watcher, $flag
+        $check = if ($uninstall) {
+            @($call, '${If} $0 != 0', 'DetailPrint "Warning:')
+        } else {
+            @($call, '${If} $0 == 0', 'DetailPrint "Diagnostics watcher registered"', '${Else}', 'DetailPrint "Warning:')
+        }
+        if ($code -notcontains "Call $name" -or -not $body.StartsWith("IfFileExists $watcher 0 done`n") -or
+            -not $body.Contains(($check -join "`n")) -or $body -match '(?m)^(Abort|Quit|MessageBox|SetErrorLevel)\b') {
+            throw "$name must skip a missing script and only warn on failure"
+        }
+    }
+    Write-Host 'PASS: hidden installer, uninstaller and diagnostics PowerShell calls and exit handling'
+}
+
+Test-InstallerPowerShell (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../publish/installer.nsi') -Encoding UTF8)
+
 # Load just the filesystem helpers; never invoke a build or touch the real output.
 $sourcePath = Join-Path $PSScriptRoot 'publish.ps1'
 $tokens = $null

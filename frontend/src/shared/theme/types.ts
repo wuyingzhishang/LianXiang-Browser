@@ -1,5 +1,5 @@
 // 主题类型定义
-export type ThemeType = 'dark' | 'light' | 'cream' | 'mint' | 'ocean'
+export type ThemeType = 'dark' | 'light' | 'cream' | 'mint' | 'ocean' | 'violet'
 
 export interface ThemeConfig {
   id: ThemeType
@@ -8,6 +8,7 @@ export interface ThemeConfig {
 }
 
 export const themeConfigs: ThemeConfig[] = [
+  { id: 'violet', name: '紫藤主题', description: '淡紫底色与深紫色高亮' },
   { id: 'dark', name: '深色主题', description: '沉稳专业的深色风格' },
   { id: 'light', name: '浅色主题', description: '简洁明亮的浅色风格' },
   { id: 'cream', name: '奶油主题', description: '温暖柔和的奶油色调' },

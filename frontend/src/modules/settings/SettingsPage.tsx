@@ -22,6 +22,8 @@ import type { AutomationNodeSource, AutomationRuntimeCheck, AutomationState, Aut
 import { AutomationSettingsCard } from './components/AutomationSettingsCard'
 import { ProfileStorageCard } from './components/ProfileStorageCard'
 import { DataDirectorySettingsCard } from './components/DataDirectorySettingsCard'
+import { ClosePreferenceSetting } from './components/ClosePreferenceSetting'
+import { saveClosePreference } from './closePreference'
 import { AppUpdateCard } from './components/AppUpdateCard'
 import { useSettingsProgressEffects } from './hooks/useSettingsProgressEffects'
 import { SettingsAdvancedCard, SettingsBasicFeatureCards } from './components/SettingsGeneralCards'
@@ -118,6 +120,7 @@ export function SettingsPage() {
       ])
       setSettings(nextSettings)
       setTheme('light')
+      if (!saveClosePreference('ask')) toast.error('无法重置关闭偏好')
       setAutomationState(automation)
       setAutomationProgress(null)
       setAutomationCheck(null)
@@ -290,7 +293,7 @@ export function SettingsPage() {
               <RotateCcw className="h-4 w-4" />
               重置
             </Button>
-            <Button variant="danger" size="sm" onClick={handleSave} loading={saving} disabled={!hasChanges}>
+            <Button variant="primary" size="sm" onClick={handleSave} loading={saving} disabled={!hasChanges}>
               <Save className="h-4 w-4" />
               保存
             </Button>
@@ -299,8 +302,9 @@ export function SettingsPage() {
       </Card>
 
       <AppUpdateCard />
-      <Card title="主题">
+      <Card title="外观与窗口" actions={<span className="text-xs text-[var(--color-text-secondary)]">更改后自动保存</span>}>
         <ThemeSwitcher />
+        <ClosePreferenceSetting />
       </Card>
       <DataDirectorySettingsCard onDataDirChange={() => { void loadSettings() }} />
       <ProfileStorageCard />

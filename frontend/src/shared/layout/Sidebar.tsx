@@ -85,7 +85,7 @@ export function Sidebar() {
   return (
     <aside
       className={clsx(
-        "bg-[var(--color-bg-surface)] flex flex-col transition-all duration-300 border-r border-[var(--color-border-default)]",
+        "app-rail bg-[var(--color-bg-surface)] flex flex-col transition-all duration-300 border-r border-[var(--color-border-default)]",
         sidebarCollapsed ? "w-16" : "w-60",
       )}
     >
@@ -161,9 +161,10 @@ export function Sidebar() {
                   <Link
                     key={item.path}
                     to={item.path}
+                    aria-current={isActive ? 'page' : undefined}
                     title={sidebarCollapsed ? item.name : undefined}
                     className={clsx(
-                      "relative flex items-center rounded-lg transition-all duration-150",
+                      "rail-link relative flex items-center rounded-xl transition-colors duration-150",
                       isActive
                         ? "bg-[var(--color-accent)] text-[var(--color-text-inverse)] shadow-sm"
                         : "text-[var(--color-text-secondary)] hover:bg-[var(--color-accent-muted)] hover:text-[var(--color-text-primary)]",

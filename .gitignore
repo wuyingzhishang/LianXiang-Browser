@@ -61,6 +61,7 @@ publish/output/
 docs/*
 !docs/proxy-connector-stacks.md
 !docs/release-windows.md
+!docs/desktop-comparison-2026-12-15.md
 !docs/github-release-template.md
 !docs/build-and-release-checklist.md
 DEPLOYMENT_GUIDE.md

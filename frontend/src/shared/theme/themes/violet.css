@@ -1,0 +1,32 @@
+[data-theme='violet'] {
+  --color-bg-base: #f5f3f9;
+  --color-bg-surface: #fff;
+  --color-bg-elevated: #fff;
+  --color-bg-muted: #f1edf7;
+  --color-bg-subtle: #faf9fc;
+  --color-border-default: #e3deeb;
+  --color-border-muted: #efeaf4;
+  --color-border-strong: #c4b8d5;
+  --color-text-primary: #281f38;
+  --color-text-secondary: #554864;
+  --color-text-muted: #70637e;
+  --color-text-inverse: #fff;
+  --color-accent: #713bb1;
+  --color-accent-hover: #582990;
+  --color-accent-muted: #f0e7fb;
+  --color-success: #167154;
+  --color-warning: #925b0a;
+  --color-error: #ba2949;
+  --color-info: #6940a6;
+}
+
+[data-theme='violet'] .app-rail { background: #fbf9fe; }
+[data-theme='violet'] .rail-link { border-radius: 8px; }
+[data-theme='violet'] .rail-link[aria-current] {
+  background: #ede2fa;
+  color: #592992;
+  box-shadow: inset 3px 0 #834ac6;
+}
+[data-theme='violet'] .app-card { box-shadow: 0 2px 5px rgb(63 28 94 / 4%); }
+[data-theme='violet'] .modal-surface { box-shadow: 0 18px 56px rgb(44 19 75 / 20%); }
+[data-theme='violet'] .modal-backdrop { background: rgb(31 18 48 / 40%); }

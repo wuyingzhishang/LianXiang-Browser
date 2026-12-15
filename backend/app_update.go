@@ -19,6 +19,7 @@ import (
 const (
 	updateRepository    = "wuyingzhishang/LianXiang-Browser"
 	updateReleasesURL   = "https://github.com/" + updateRepository + "/releases"
+	latestManifestURL   = updateReleasesURL + "/latest/download/latest.json"
 	latestReleaseAPIURL = "https://api.github.com/repos/" + updateRepository + "/releases/latest"
 	updateCheckTimeout  = 12 * time.Second
 )
@@ -42,6 +43,19 @@ func (b *updateCheckBackoff) check(ctx context.Context, version, endpoint string
 	result := checkForUpdates(ctx, version, endpoint, client)
 	b.retryAtMs = result.RetryAtMs
 	return result
+}
+
+// The manifest uses GitHub's asset schema so both sources share all checks.
+func (b *updateCheckBackoff) latest(ctx context.Context, version, manifest, api string, client *http.Client) updateCheckResult {
+	ctx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
+	defer cancel()
+	probe, stop := context.WithTimeout(ctx, 5*time.Second)
+	result := checkForUpdates(probe, version, manifest, client)
+	stop()
+	if result.OK && (!result.UpdateAvailable || result.InstallerURL != "") {
+		return result
+	}
+	return b.check(ctx, version, api, client)
 }
 
 type updateCheckResult struct {
@@ -80,7 +94,7 @@ func (a *App) CheckForUpdates() map[string]interface{} {
 	}
 	client := &http.Client{Timeout: updateCheckTimeout, Transport: proxyCoreDirectTransport()}
 	defer client.CloseIdleConnections()
-	result := releaseChecks.check(ctx, a.appVersion(), latestReleaseAPIURL, client)
+	result := releaseChecks.latest(ctx, a.appVersion(), latestManifestURL, latestReleaseAPIURL, client)
 	reason := ""
 	if result.UpdateAvailable {
 		if result.InstallerURL == "" {
@@ -94,6 +108,7 @@ func (a *App) CheckForUpdates() map[string]interface{} {
 		"currentVersion":           result.CurrentVersion,
 		"latestVersion":            result.LatestVersion,
 		"updateAvailable":          result.UpdateAvailable,
+		"installerSize":            result.InstallerSize,
 		"releaseUrl":               result.ReleaseURL,
 		"canInstall":               result.UpdateAvailable && reason == "",
 		"installUnavailableReason": reason,

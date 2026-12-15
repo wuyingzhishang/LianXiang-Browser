@@ -30,7 +30,7 @@ export function Card({
   return (
     <div 
       className={clsx(
-        'bg-[var(--color-bg-surface)] rounded-xl overflow-hidden',
+        'app-card bg-[var(--color-bg-surface)] rounded-xl overflow-hidden',
         'border border-[var(--color-border-default)]',
         'transition-all duration-200',
         hover && 'hover:shadow-[var(--shadow-md)] hover:border-[var(--color-border-strong)]',

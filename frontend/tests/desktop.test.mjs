@@ -295,3 +295,39 @@ test('a rate-limited update check keeps the previous result and honors the retry
     clock.mock.restore()
   }
 })
+
+test('window close preferences default to asking and never bypass an import', async t => {
+  const storage = new Map()
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
+  } })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else delete globalThis.localStorage
+  })
+  const { resolveCloseAction, saveClosePreference, useClosePreference } = await import('../src/modules/settings/closePreference.ts')
+  assert.equal(useClosePreference.getState().action, 'ask')
+  assert.equal(resolveCloseAction('invalid', false), 'ask')
+  for (const mode of ['tray', 'app-only', 'app-and-browser', 'ask']) {
+    assert.equal(saveClosePreference(mode), true)
+    assert.equal(useClosePreference.getState().action, mode)
+    assert.equal(resolveCloseAction(storage.get('app-close-action'), false), mode)
+    assert.equal(resolveCloseAction(mode, true), 'ask')
+  }
+  localStorage.setItem = () => { throw new Error('storage blocked') }
+  assert.equal(saveClosePreference('app-and-browser'), false)
+  assert.equal(useClosePreference.getState().action, 'ask')
+})
+
+test('download progress ignores invalid, stale and out-of-order events', async t => {
+  const { useAppUpdate, reportUpdateProgress } = await import('../src/modules/settings/appUpdate.ts')
+  t.after(() => useAppUpdate.setState(useAppUpdate.getInitialState(), true))
+  reportUpdateProgress(100)
+  assert.equal(useAppUpdate.getState().progress, 0)
+  useAppUpdate.setState({ phase: 'downloading' })
+  for (const percent of [42, 14, NaN, 201, 65.8]) reportUpdateProgress(percent)
+  assert.equal(useAppUpdate.getState().progress, 42)
+  reportUpdateProgress(100)
+  assert.equal(useAppUpdate.getState().progress, 100)
+})

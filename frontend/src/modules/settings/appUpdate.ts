@@ -6,12 +6,14 @@ interface UpdateResult {
   latestVersion: string
   updateAvailable: boolean
   canInstall: boolean
+  installerSize: number
   installUnavailableReason: string
 }
 
 interface AppUpdateState {
   desktop: boolean
   phase: 'idle' | 'checking' | 'downloading' | 'restarting'
+  progress: number
   result: UpdateResult | null
   checkError: string
   installError: string
@@ -29,6 +31,7 @@ function errorMessage(error: unknown, fallback: string) {
 export const useAppUpdate = create<AppUpdateState>((set, get) => ({
   desktop: false,
   phase: 'idle',
+  progress: 0,
   result: null,
   checkError: '',
   installError: '',
@@ -49,6 +52,7 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
         latestVersion: data.latestVersion,
         updateAvailable: data.updateAvailable === true,
         canInstall: data.canInstall === true,
+        installerSize: Number.isSafeInteger(data.installerSize) ? data.installerSize : 0,
         installUnavailableReason: data.installUnavailableReason || '',
       }
       set({ phase: 'idle', result, checkError: '', lastAttemptAt: Date.now(), retryAtMs: 0 })
@@ -61,7 +65,7 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
   async install() {
     const { phase, result, checkError } = get()
     if (phase !== 'idle' || checkError || !result?.updateAvailable || !result.canInstall || !result.latestVersion) return
-    set({ phase: 'downloading', installError: '' })
+    set({ phase: 'downloading', progress: 0, installError: '' })
     try {
       await invokeDesktop('DownloadAndInstallUpdate', result.latestVersion)
       set({ phase: 'restarting' })
@@ -70,3 +74,10 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
     }
   },
 }))
+
+export function reportUpdateProgress(percent: number) {
+  const { phase, progress } = useAppUpdate.getState()
+  if (phase === 'downloading' && Number.isInteger(percent) && percent > progress && percent <= 100) {
+    useAppUpdate.setState({ progress: percent })
+  }
+}

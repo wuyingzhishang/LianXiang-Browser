@@ -3,7 +3,9 @@ import { BrowserRouter as Router } from "react-router-dom";
 import { ThemeProvider } from "./shared/theme";
 import { Layout } from "./shared/layout";
 import { ToastContainer, Modal, Button, Loading, toast } from "./shared/components";
-import { AlertCircle } from "lucide-react";
+import { resetFailedClosePreference, resolveCloseAction, saveClosePreference, useClosePreference, type CloseAction } from './modules/settings/closePreference';
+import { useAppUpdate } from './modules/settings/appUpdate';
+import { AlertCircle, PanelBottomClose, LogOut, Power } from "lucide-react";
 import { AppRoutes } from "./routes/AppRoutes";
 import { lazyNamed } from "./routes/lazyNamed";
 import { useNotificationStore } from "./store/notificationStore";
@@ -11,11 +13,9 @@ import { useBackupStore } from "./store/backupStore";
 import { installDesktopOperationLogger } from "./utils/desktopOperationLogger";
 import { useAppUpdateMonitor } from "./modules/settings/hooks/useAppUpdateMonitor";
 import {
-  Environment,
   EventsOn,
   invokeDesktop,
   WindowHide,
-  WindowMinimise,
 } from './desktop';
 
 const QuickLaunchModal = lazyNamed(
@@ -149,91 +149,124 @@ function useGlobalErrorNotifications() {
 
 function CloseConfirmModal() {
   const [open, setOpen] = useState(false);
-  const [platform, setPlatform] = useState("windows");
-  const [quittingAction, setQuittingAction] = useState<
-    "app-only" | "app-and-browser" | null
-  >(null);
+  const [remember, setRemember] = useState(false);
+  const [quittingAction, setQuittingAction] = useState<CloseAction | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const choiceMode = remember ? 'remember' : 'once';
   const quitRequestedRef = useRef(false);
   const importInProgress = useBackupStore((s) => s.importInProgress);
   const importProgress = useBackupStore((s) => s.importProgress);
   const importMessage = useBackupStore((s) => s.importMessage);
-  const supportsTray = platform === "windows";
   const quitting = quittingAction !== null;
 
   useEffect(() => {
-    const off = EventsOn("app:request-close", () => {
+    // Only the Windows tray flow emits this event. Read current store state
+    // even when an import has started before React has rendered its progress.
+    return EventsOn("app:request-close", () => {
       if (quitRequestedRef.current) return;
-      setOpen(true);
+      const phase = useAppUpdate.getState().phase;
+      if (phase === 'downloading' || phase === 'restarting') {
+        toast.info('正在更新，请等待更新完成');
+        return;
+      }
+      const action = resolveCloseAction(useClosePreference.getState().action, useBackupStore.getState().importInProgress);
+      if (action === 'ask') {
+        setRemember(false);
+        setOpen(true);
+      } else void executeClose(action, 'auto');
     });
-    return () => {
-      if (typeof off === "function") off();
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    Environment()
-      .then((info) => {
-        if (!cancelled && info?.platform) {
-          setPlatform(info.platform);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   const closeModal = () => {
-    if (quitting) return;
+    if (quitRequestedRef.current) return;
     setOpen(false);
   };
 
-  const handleMinimize = () => {
-    if (quitRequestedRef.current) return;
-    setOpen(false);
-    if (supportsTray) WindowHide();
-    else WindowMinimise();
-  };
+  useEffect(() => {
+    if (!open) return;
+    // Keep focus and key events inside this modal's portal, including its backdrop.
+    const panel = contentRef.current?.closest('[role="dialog"]')?.parentElement;
+    if (!panel) return;
+    const previous = document.activeElement;
+    panel.tabIndex = -1;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeModal();
+      } else if (event.key === 'Tab') {
+        const controls = panel.querySelectorAll<HTMLElement>('button:enabled, input:enabled');
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (!first || event.target === panel || event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }
+    };
+    panel.addEventListener('keydown', onKeyDown);
+    return () => {
+      panel.removeEventListener('keydown', onKeyDown);
+      if (previous instanceof HTMLElement && panel.contains(document.activeElement)) previous.focus();
+      panel.removeAttribute('tabindex');
+    };
+  }, [open]);
 
-  const requestQuit = async (action: "app-only" | "app-and-browser") => {
+  useEffect(() => {
+    if (!open) return;
+    const dialog = contentRef.current?.closest('[role="dialog"]');
+    const cancel = dialog?.querySelector<HTMLButtonElement>('button:enabled');
+    (cancel ?? dialog?.parentElement)?.focus();
+  }, [open, quitting]);
+
+  const executeClose = async (action: CloseAction, mode: 'auto' | 'remember' | 'once' = 'once') => {
     if (quitRequestedRef.current) return;
+    if (mode === 'remember' && !saveClosePreference(action)) {
+      toast.error('无法保存关闭偏好，请取消勾选后重试');
+      return;
+    }
     quitRequestedRef.current = true;
     setQuittingAction(action);
     try {
+      if (action === 'tray') {
+        await WindowHide();
+        setOpen(false);
+        setQuittingAction(null);
+        quitRequestedRef.current = false;
+        return;
+      }
+      setOpen(true);
       // The backend acknowledges immediately and closes after cleanup completes.
       await invokeDesktop(action === "app-only" ? "QuitAppOnly" : "ForceQuit");
     } catch (error) {
-      console.error("Quit request failed", error);
+      console.error("Close request failed", error);
       quitRequestedRef.current = false;
       setQuittingAction(null);
-      toast.error("退出请求失败，请重试");
+      setRemember(false);
+      setOpen(true);
+      const message = action === 'tray' ? '最小化到托盘失败' : '退出请求失败';
+      const reset = mode === 'once' ? 'unchanged' : resetFailedClosePreference(action);
+      if (reset === 'unchanged') {
+        toast.error(`${message}，请重新选择`);
+      } else if (reset === 'saved') {
+        toast.error(`${message}，已恢复每次询问`);
+      } else {
+        toast.error(`${message}，已临时恢复每次询问，请在设置中重试保存`);
+      }
     }
   };
-
-  const handleQuitAppOnly = () => { void requestQuit("app-only"); };
-  const handleQuitAppAndBrowsers = () => { void requestQuit("app-and-browser"); };
 
   return (
     <Modal
       open={open}
       onClose={closeModal}
-      title="关闭应用确认"
+      title={quittingAction === 'tray' ? '正在隐藏窗口' : quitting ? "正在退出" : "关闭应用确认"}
       width={importInProgress ? "360px" : "420px"}
       closable={!quitting}
     >
-      <div className="flex flex-col items-center pt-2 pb-6 px-4">
-        <div
-          className={`w-12 h-12 rounded-full flex items-center justify-center mb-4 ${
-            importInProgress
-              ? "bg-amber-50 text-amber-500"
-              : "bg-red-50 text-red-500"
-          }`}
-        >
-          <AlertCircle className="w-6 h-6" />
-        </div>
+      <div ref={contentRef} className="flex flex-col items-center pt-1 pb-2">
+        {importInProgress && <AlertCircle aria-hidden="true" className="mb-3 h-8 w-8 text-[var(--color-warning)]" />}
         {importInProgress && !quitting && (
           <h3 className="text-lg font-medium text-[var(--color-text-primary)] mb-2">
             正在导入备份，是否关闭？
@@ -241,7 +274,8 @@ function CloseConfirmModal() {
         )}
         {quitting ? (
           <p role="status" className="mb-6 text-sm text-center text-[var(--color-text-secondary)]">
-            {quittingAction === "app-only" ? "正在退出应用，保留浏览器实例…" : "正在关闭浏览器与后台服务…"}
+            {quittingAction === 'tray' ? '正在最小化到托盘…' :
+              quittingAction === "app-only" ? "正在退出应用，保留浏览器实例…" : "正在关闭浏览器与后台服务…"}
           </p>
         ) : importInProgress ? (
           <p className="text-sm text-[var(--color-text-secondary)] text-center mb-6">
@@ -252,7 +286,7 @@ function CloseConfirmModal() {
           </p>
         ) : (
           <p className="mb-6 text-sm text-center text-[var(--color-text-secondary)]">
-            可仅退出应用，或连同浏览器一起关闭。
+            仅退出应用时，已打开的浏览器会继续运行。
           </p>
         )}
 
@@ -267,12 +301,13 @@ function CloseConfirmModal() {
                 onClick={closeModal}
                 disabled={quitting}
               >
-                继续加载
+                继续导入
               </Button>
               <Button
                 variant="danger"
                 className="flex-1"
-                onClick={handleQuitAppAndBrowsers}
+                onClick={() => void executeClose('app-and-browser')}
+                disabled={quitting}
                 loading={quittingAction === "app-and-browser"}
               >
                 仍要关闭
@@ -280,31 +315,24 @@ function CloseConfirmModal() {
             </>
           ) : (
             <>
-              <Button
-                variant="secondary"
-                className="w-full !bg-[#f3f4f6] !border-[#e5e7eb] !text-[var(--color-text-primary)] hover:!bg-[#e5e7eb]"
-                onClick={supportsTray ? handleMinimize : closeModal}
-                disabled={quitting}
-              >
-                {supportsTray ? "最小化到托盘" : "取消"}
+              <Button variant="secondary" className="w-full !h-11" disabled={quitting}
+                onClick={() => void executeClose('tray', choiceMode)}>
+                <PanelBottomClose aria-hidden="true" size={16} />最小化到托盘
               </Button>
-              <Button
-                className="w-full"
-                onClick={handleQuitAppOnly}
-                loading={quittingAction === "app-only"}
-                disabled={quitting}
-              >
-                仅退出应用
+              <Button className="w-full !h-11" disabled={quitting} loading={quittingAction === 'app-only'}
+                onClick={() => void executeClose('app-only', choiceMode)}>
+                {!quitting && <LogOut aria-hidden="true" size={16} />}仅退出应用
               </Button>
-              <Button
-                variant="danger"
-                className="w-full"
-                onClick={handleQuitAppAndBrowsers}
-                loading={quittingAction === "app-and-browser"}
-                disabled={quitting}
-              >
-                退出应用与浏览器
+              <Button variant="danger" className="w-full !h-11" disabled={quitting} loading={quittingAction === 'app-and-browser'}
+                onClick={() => void executeClose('app-and-browser', choiceMode)}>
+                {!quitting && <Power aria-hidden="true" size={16} />}退出应用与浏览器
               </Button>
+              <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-[var(--color-text-secondary)]">
+                <input type="checkbox" className="h-4 w-4 accent-[var(--color-accent)]" checked={remember}
+                  disabled={quitting} onChange={event => setRemember(event.target.checked)} />
+                记住本次选择，下次不再询问
+              </label>
+              <p className="pl-6 text-xs text-[var(--color-text-secondary)]">可在设置的「外观与窗口」中修改。</p>
             </>
           )}
         </div>

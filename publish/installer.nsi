@@ -2,6 +2,11 @@
 ; Usage: makensis /DVERSION=1.9.4 /DSTAGINGDIR=C:\path\to\staging installer.nsi
 
 Unicode True
+!ifdef BESTCOMPRESSION
+  SetCompressor /SOLID lzma
+!else
+  SetCompressor lzma
+!endif
 
 !ifndef VERSION
   !define VERSION "1.9.6"
@@ -59,21 +64,28 @@ Unicode True
   FileWrite ${HANDLE} "exit 1$\r$\n"
 !macroend
 
+; Start without a console from the first frame. nsExec returns the exit code
+; (or "error") on the stack, including for silent in-place updates.
+!macro RunSetupPowerShell SCRIPT ARGS RESULT
+  nsExec::ExecToLog '"${POWERSHELL_EXE}" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${SCRIPT}" ${ARGS}'
+  Pop ${RESULT}
+!macroend
+
 Function CloseInstalledProcesses
-  IfFileExists "$INSTDIR" 0 done
+  IfFileExists "$INSTDIR" +2 0
+    Return
 
 retry_powershell:
   IfFileExists "${POWERSHELL_EXE}" 0 fallback_taskkill
 
-  GetTempFileName $0
-  Delete $0
-  StrCpy $0 "$0.ps1"
+  InitPluginsDir
+  StrCpy $0 "$PLUGINSDIR\check-processes.ps1"
   FileOpen $1 $0 w
   !insertmacro WriteCloseProcessScript $1
   FileClose $1
 
   DetailPrint "检查安装目录中的运行进程: $INSTDIR"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath ""' $2
+  !insertmacro RunSetupPowerShell "$0" '-InstallDir "$INSTDIR" -ExcludePath ""' $2
 
   ${If} $2 == 0
     Goto done
@@ -83,7 +95,7 @@ retry_powershell:
   MessageBox MB_YESNO|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程。$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n点击“是”结束这些进程并继续安装；点击“否”先从窗口或托盘菜单正常退出应用后重新检查。" IDYES force_powershell IDNO retry_powershell
 
 force_powershell:
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "" -Force' $2
+  !insertmacro RunSetupPowerShell "$0" '-InstallDir "$INSTDIR" -ExcludePath "" -Force' $2
   ${If} $2 == 0
     Goto done
   ${EndIf}
@@ -101,20 +113,20 @@ done:
 FunctionEnd
 
 Function un.CloseInstalledProcesses
-  IfFileExists "$INSTDIR" 0 done
+  IfFileExists "$INSTDIR" +2 0
+    Return
 
 retry_powershell:
   IfFileExists "${POWERSHELL_EXE}" 0 fallback_taskkill
 
-  GetTempFileName $0
-  Delete $0
-  StrCpy $0 "$0.ps1"
+  InitPluginsDir
+  StrCpy $0 "$PLUGINSDIR\check-processes.ps1"
   FileOpen $1 $0 w
   !insertmacro WriteCloseProcessScript $1
   FileClose $1
 
   DetailPrint "检查安装目录中的运行进程: $INSTDIR"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$INSTDIR\Uninstall.exe"' $2
+  !insertmacro RunSetupPowerShell "$0" '-InstallDir "$INSTDIR" -ExcludePath "$INSTDIR\Uninstall.exe"' $2
 
   ${If} $2 == 0
     Goto done
@@ -123,7 +135,7 @@ retry_powershell:
   MessageBox MB_YESNO|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程。$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n点击“是”结束这些进程并继续卸载；点击“否”先从窗口或托盘菜单正常退出应用后重新检查。" IDYES force_powershell IDNO retry_powershell
 
 force_powershell:
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$INSTDIR\Uninstall.exe" -Force' $2
+  !insertmacro RunSetupPowerShell "$0" '-InstallDir "$INSTDIR" -ExcludePath "$INSTDIR\Uninstall.exe" -Force' $2
   ${If} $2 == 0
     Goto done
   ${EndIf}
@@ -143,7 +155,7 @@ FunctionEnd
 Function RegisterDiagnosticsWatcher
   IfFileExists "$INSTDIR\data\diagnostics\install-lianxiang-browser-diagnostics-watcher.ps1" 0 done
   DetailPrint "Registering read-only diagnostics watcher"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\data\diagnostics\install-lianxiang-browser-diagnostics-watcher.ps1" -InstallDir "$INSTDIR"' $0
+  !insertmacro RunSetupPowerShell "$INSTDIR\data\diagnostics\install-lianxiang-browser-diagnostics-watcher.ps1" '-InstallDir "$INSTDIR"' $0
   ${If} $0 == 0
     DetailPrint "Diagnostics watcher registered"
   ${Else}
@@ -155,7 +167,10 @@ FunctionEnd
 Function un.UnregisterDiagnosticsWatcher
   IfFileExists "$INSTDIR\data\diagnostics\install-lianxiang-browser-diagnostics-watcher.ps1" 0 done
   DetailPrint "Removing read-only diagnostics watcher"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\data\diagnostics\install-lianxiang-browser-diagnostics-watcher.ps1" -InstallDir "$INSTDIR" -Uninstall' $0
+  !insertmacro RunSetupPowerShell "$INSTDIR\data\diagnostics\install-lianxiang-browser-diagnostics-watcher.ps1" '-InstallDir "$INSTDIR" -Uninstall' $0
+  ${If} $0 != 0
+    DetailPrint "Warning: diagnostics watcher removal failed ($0)"
+  ${EndIf}
 done:
 FunctionEnd
 
@@ -357,11 +372,7 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright © 2026 链享浏览器�
 InstallDir "${INSTALL_DIR}"
 InstallDirRegKey HKLM "${UNINSTALL_KEY}" "InstallLocation"
 RequestExecutionLevel admin
-!ifdef BESTCOMPRESSION
-  SetCompressor /SOLID lzma
-!else
-  SetCompressor lzma
-!endif
+
 
 !define MUI_ICON "..\build\windows\icon.ico"
 !define MUI_UNICON "..\build\windows\icon.ico"
