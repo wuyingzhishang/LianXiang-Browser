@@ -61,8 +61,8 @@ publish/output/
 docs/*
 !docs/proxy-connector-stacks.md
 !docs/release-windows.md
+!docs/desktop-secure-sync.md
 !docs/desktop-comparison-2026-12-15.md
-!docs/github-release-template.md
 !docs/build-and-release-checklist.md
 DEPLOYMENT_GUIDE.md
 plan.md
@@ -135,6 +135,10 @@ accounts.yml
 *.local.json
 
 # Local backups
+*.lxbak
+*.lxsync
+*.lxrestore
+*.dpapi
 .local-backup/
 *.zip
 *.jar

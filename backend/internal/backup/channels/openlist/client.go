@@ -1,7 +1,6 @@
 package openlist
 
 import (
-	"lianxiang-browser/backend/internal/backup/channels"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"lianxiang-browser/backend/internal/backup/channels"
 	"net"
 	"net/http"
 	"net/url"
@@ -149,6 +149,13 @@ func (c *Client) Test(ctx context.Context) error {
 }
 
 func (c *Client) List(ctx context.Context) ([]File, error) {
+	return c.listBySuffix(ctx, ".zip")
+}
+func (c *Client) ListSync(ctx context.Context) ([]File, error) { return c.listBySuffix(ctx, ".lxsync") }
+func (c *Client) ListEncrypted(ctx context.Context) ([]File, error) {
+	return c.listBySuffix(ctx, ".lxbak")
+}
+func (c *Client) listBySuffix(ctx context.Context, suffix string) ([]File, error) {
 	items, err := c.propfindDirectory(ctx, ``, `1`)
 	if err != nil {
 		return nil, err
@@ -157,7 +164,7 @@ func (c *Client) List(ctx context.Context) ([]File, error) {
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
 		name := strings.TrimSpace(item.Name)
-		if item.Directory || name == `` || strings.EqualFold(name, `.uploading`) || !strings.HasSuffix(strings.ToLower(name), `.zip`) {
+		if item.Directory || name == `` || strings.EqualFold(name, `.uploading`) || !strings.HasSuffix(strings.ToLower(name), suffix) {
 			continue
 		}
 		if _, exists := seen[name]; exists {
@@ -359,7 +366,7 @@ func (c *Client) Download(ctx context.Context, fileName, localPath string) error
 	if err != nil {
 		return fmt.Errorf(`create downloaded backup failed: %w`, err)
 	}
-	written, copyErr := io.Copy(file, response.Body)
+	written, copyErr := channels.CopyArchive(file, response.Body, cleanName)
 	closeErr := file.Close()
 	if copyErr != nil {
 		_ = os.Remove(temporaryPath)
@@ -820,8 +827,8 @@ func cleanFileName(value string) (string, error) {
 	if name == `` || name == `.` || name == `..` || strings.Contains(name, `/`) {
 		return ``, fmt.Errorf(`invalid remote backup file name`)
 	}
-	if !strings.HasSuffix(strings.ToLower(name), `.zip`) {
-		return ``, fmt.Errorf(`remote backup file must use .zip suffix`)
+	if !strings.HasSuffix(strings.ToLower(name), `.zip`) && !strings.HasSuffix(strings.ToLower(name), ".lxbak") && !strings.HasSuffix(strings.ToLower(name), ".lxsync") {
+		return ``, fmt.Errorf(`unsupported remote archive suffix`)
 	}
 	return name, nil
 }

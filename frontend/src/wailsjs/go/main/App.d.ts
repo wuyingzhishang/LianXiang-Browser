@@ -7,8 +7,11 @@ import {config} from '../models';
 import {browser} from '../models';
 import {proxy} from '../models';
 import {logger} from '../models';
+import {channels} from '../models';
 import {launchcode} from '../models';
 import {time} from '../models';
+
+export function AcceptLANShare(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function AutomationDemoCreateProfile():Promise<Record<string, any>>;
 
@@ -206,6 +209,10 @@ export function BrowserInstanceStatus(arg1:string):Promise<browser.Profile>;
 
 export function BrowserInstanceStop(arg1:string):Promise<browser.Profile>;
 
+export function BrowserLocalChromeImport(arg1:Array<string>,arg2:Array<string>):Promise<number>;
+
+export function BrowserLocalChromeScan():Promise<Array<backend.LocalChromeProfile>>;
+
 export function BrowserProfileBatchRemoveTags(arg1:Array<string>,arg2:Array<string>):Promise<void>;
 
 export function BrowserProfileBatchSetTags(arg1:Array<string>,arg2:Array<string>,arg3:boolean):Promise<void>;
@@ -328,6 +335,8 @@ export function BrowserSnapshotList(arg1:string):Promise<Array<backend.SnapshotI
 
 export function BrowserSnapshotRestore(arg1:string,arg2:string):Promise<void>;
 
+export function CacheVerifiedUpdate(arg1:string):Promise<void>;
+
 export function CheckForUpdates():Promise<Record<string, any>>;
 
 export function ClearAppLogs():Promise<void>;
@@ -347,6 +356,8 @@ export function DeleteBrowserProxyVirtualGroup(arg1:string):Promise<void>;
 export function DeleteGroup(arg1:string):Promise<void>;
 
 export function DownloadAndInstallUpdate(arg1:string):Promise<void>;
+
+export function ExportEncryptedBackup(arg1:string,arg2:string):Promise<Record<string, string>>;
 
 export function FetchRemoteAuthorProfile(arg1:string,arg2:number):Promise<Record<string, any>>;
 
@@ -380,9 +391,15 @@ export function GetRunningInstances():Promise<Array<browser.Profile>>;
 
 export function InstallAutomationRuntime():Promise<Record<string, any>>;
 
+export function LANAddresses():Promise<Array<string>>;
+
+export function ListEncryptedBackups(arg1:string):Promise<Array<channels.File>>;
+
 export function ListGroups():Promise<Array<browser.GroupWithCount>>;
 
 export function MoveInstancesToGroup(arg1:Array<string>,arg2:string):Promise<void>;
+
+export function NewSyncKey():Promise<string>;
 
 export function OpenBackupPath(arg1:string):Promise<void>;
 
@@ -394,11 +411,19 @@ export function OpenUserDataDir(arg1:string):Promise<void>;
 
 export function OpenUserDataRoot():Promise<void>;
 
+export function ProfileStorageClear(arg1:string):Promise<number>;
+
+export function ProfileStorageList():Promise<Array<backend.ProfileStorageUsage>>;
+
 export function QuitAppOnly():Promise<void>;
+
+export function ReceiveLANShare(arg1:string):Promise<backend.SyncPreview>;
 
 export function ReloadConfig():Promise<void>;
 
 export function ResetManagedSettings():Promise<void>;
+
+export function RestoreEncryptedBackup(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function SaveAutomationRuntimeSettings(arg1:string,arg2:string):Promise<Record<string, any>>;
 
@@ -422,9 +447,15 @@ export function StartInstance(arg1:string):Promise<browser.Profile>;
 
 export function StartInstanceWithParams(arg1:string,arg2:launchcode.LaunchRequestParams):Promise<browser.Profile>;
 
+export function StartLANShare(arg1:string,arg2:Array<string>):Promise<string>;
+
 export function StatusInstance(arg1:string):Promise<browser.Profile>;
 
 export function StopInstance(arg1:string):Promise<browser.Profile>;
+
+export function StopLANShare():Promise<void>;
+
+export function SyncDesktop(arg1:string,arg2:string,arg3:string,arg4:Record<string, string>):Promise<backend.SyncPreview>;
 
 export function TestProxyConnectivity(arg1:string,arg2:string):Promise<backend.ProxyTestResult>;
 

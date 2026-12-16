@@ -59,19 +59,25 @@ func (b *updateCheckBackoff) latest(ctx context.Context, version, manifest, api 
 }
 
 type updateCheckResult struct {
-	OK              bool
-	CurrentVersion  string
-	LatestVersion   string
-	UpdateAvailable bool
-	ReleaseURL      string
-	InstallerURL    string
-	InstallerSHA256 string
-	InstallerSize   int64
-	RetryAtMs       int64
-	Error           string
+	Verified, Portable                               bool
+	Notes, SignatureError, PortableURL, PortableHash string
+	PortableSize                                     int64
+	OK                                               bool
+	CurrentVersion                                   string
+	LatestVersion                                    string
+	UpdateAvailable                                  bool
+	ReleaseURL                                       string
+	InstallerURL                                     string
+	InstallerSHA256                                  string
+	InstallerSize                                    int64
+	RetryAtMs                                        int64
+	Error                                            string
 }
 
 type githubLatestRelease struct {
+	Signed     string              `json:"signed"`
+	Signature  string              `json:"signature"`
+	Notes      string              `json:"body"`
 	TagName    string              `json:"tag_name"`
 	Draft      bool                `json:"draft"`
 	Prerelease bool                `json:"prerelease"`
@@ -92,14 +98,19 @@ func (a *App) CheckForUpdates() map[string]interface{} {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	client := &http.Client{Timeout: updateCheckTimeout, Transport: proxyCoreDirectTransport()}
+	client, err := updateClient(a, updateCheckTimeout)
+	if err != nil {
+		return map[string]interface{}{"ok": false, "error": err.Error()}
+	}
 	defer client.CloseIdleConnections()
-	result := releaseChecks.latest(ctx, a.appVersion(), latestManifestURL, latestReleaseAPIURL, client)
+	result := a.latestUpdate(ctx, client)
 	reason := ""
 	if result.UpdateAvailable {
-		if result.InstallerURL == "" {
+		if !result.Verified {
+			reason = result.SignatureError
+		} else if result.InstallerURL == "" {
 			reason = "此版本尚未发布可校验的 Windows 安装包"
-		} else if _, err := installedUpdateExecutable(); err != nil {
+		} else if _, err := installedUpdateExecutable(); err != nil && !result.Portable {
 			reason = err.Error()
 		}
 	}
@@ -108,6 +119,9 @@ func (a *App) CheckForUpdates() map[string]interface{} {
 		"currentVersion":           result.CurrentVersion,
 		"latestVersion":            result.LatestVersion,
 		"updateAvailable":          result.UpdateAvailable,
+		"notes":                    result.Notes,
+		"verified":                 result.Verified,
+		"portable":                 result.Portable,
 		"installerSize":            result.InstallerSize,
 		"releaseUrl":               result.ReleaseURL,
 		"canInstall":               result.UpdateAvailable && reason == "",
@@ -157,6 +171,15 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 		return result
 	}
 
+	if signed, err := verifiedRelease(release, updatePublicKey); err == nil {
+		release = signed
+		result.Verified = true
+	} else {
+		result.SignatureError = err.Error()
+	}
+	if result.Verified {
+		result.Notes = release.Notes
+	}
 	if release.Draft || release.Prerelease || !stableUpdateTag.MatchString(release.TagName) {
 		result.Error = "更新服务未返回有效的稳定版本"
 		return result
@@ -173,6 +196,11 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 	result.UpdateAvailable = comparison < 0
 	if result.UpdateAvailable {
 		release.selectInstaller(&result)
+		portable := updateCheckResult{Verified: result.Verified}
+		release.selectAsset(&portable, "LianXiangBrowser-"+strings.TrimLeft(release.TagName, "vV")+"-windows-amd64.exe")
+		result.PortableURL = portable.InstallerURL
+		result.PortableHash = portable.InstallerSHA256
+		result.PortableSize = portable.InstallerSize
 	}
 	return result
 }
@@ -224,7 +252,9 @@ func githubUpdateRetryAt(response *http.Response, now time.Time) time.Time {
 
 func (release githubLatestRelease) selectInstaller(result *updateCheckResult) {
 	version := strings.TrimPrefix(strings.TrimPrefix(release.TagName, "v"), "V")
-	name := "LianXiangBrowser-Setup-" + version + ".exe"
+	release.selectAsset(result, "LianXiangBrowser-Setup-"+version+".exe")
+}
+func (release githubLatestRelease) selectAsset(result *updateCheckResult, name string) {
 	expectedURL := updateReleasesURL + "/download/" + release.TagName + "/" + name
 	for _, asset := range release.Assets {
 		if asset.Name != name || asset.State != "uploaded" || asset.Size <= 0 || asset.Size > 1<<30 {
@@ -236,7 +266,7 @@ func (release githubLatestRelease) selectInstaller(result *updateCheckResult) {
 		}
 		// GitHub can encode the '+' in release tags and asset names.
 		assetURL.RawPath = ""
-		if assetURL.String() != expectedURL {
+		if assetURL.String() != expectedURL && !(result.Verified && assetURL.Scheme == "https" && assetURL.Hostname() != "" && assetURL.User == nil && strings.HasSuffix(assetURL.Path, "/"+name)) {
 			continue
 		}
 		digest, ok := strings.CutPrefix(asset.Digest, "sha256:")
@@ -246,7 +276,7 @@ func (release githubLatestRelease) selectInstaller(result *updateCheckResult) {
 		if _, err := hex.DecodeString(digest); err != nil {
 			continue
 		}
-		result.InstallerURL = expectedURL
+		result.InstallerURL = assetURL.String()
 		result.InstallerSHA256 = strings.ToLower(digest)
 		result.InstallerSize = asset.Size
 		return

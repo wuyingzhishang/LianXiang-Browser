@@ -93,10 +93,12 @@ class ReleaseTests(unittest.TestCase):
             corrupt = None
             release.publish()
             self.assertEqual(len(uploaded), 5)
+            self.assertTrue(any(c[0] == "node" and c[1].endswith("sign-update.mjs") for c in calls))
             manifest = json.loads(Path("latest.json").read_text())
             self.assertEqual(manifest["tag_name"], "v1.9.5")
             self.assertEqual(manifest["assets"][0]["digest"], "sha256:" + digest)
             self.assertEqual(manifest["assets"][0]["size"], 2)
+            self.assertEqual(manifest["assets"][1]["name"], files[1].name)
             self.assertEqual(manifest["assets"][0]["browser_download_url"],
                              "https://github.com/fixture/repo/releases/download/v1.9.5/" + installer.name)
             self.assertEqual(calls[-1], ("gh", "release", "edit", "v1.9.5", "--draft=false", "--latest"))

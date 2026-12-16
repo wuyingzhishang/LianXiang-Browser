@@ -1,4 +1,6 @@
 export interface ScheduledBackupSettings {
+  encrypted: boolean
+  passwordConfigured: boolean
   enabled: boolean
   dailyTime: string
   authConfigured: boolean
@@ -12,11 +14,15 @@ export interface ScheduledBackupSettings {
 }
 
 export interface ScheduledBackupDraft {
+  encrypted: boolean
+  backupPassword: string
   enabled: boolean
   dailyTime: string
 }
 
 export const defaultScheduledBackupSettings: ScheduledBackupSettings = {
+  encrypted: false,
+  passwordConfigured: false,
   enabled: false,
   dailyTime: '02:00',
   authConfigured: false,
@@ -35,6 +41,8 @@ function normalizeScheduledBackupSettings(raw: any): ScheduledBackupSettings {
   const status = typeof raw?.status === 'string' ? raw.status : defaultScheduledBackupSettings.status
   return {
     ...defaultScheduledBackupSettings,
+    encrypted: raw?.encrypted === true,
+    passwordConfigured: raw?.passwordConfigured === true,
     enabled: raw?.enabled === true,
     dailyTime: typeof raw?.dailyTime === 'string' && raw.dailyTime ? raw.dailyTime : defaultScheduledBackupSettings.dailyTime,
     authConfigured: raw?.authConfigured === true || raw?.tokenConfigured === true,
@@ -68,6 +76,8 @@ export async function saveScheduledBackupSettings(draft: ScheduledBackupDraft): 
     throw new Error('当前环境不支持定时备份设置')
   }
   return normalizeScheduledBackupSettings(await bindings.BackupScheduledSaveSettings({
+    encrypted: String(draft.encrypted),
+    backupPassword: draft.encrypted ? draft.backupPassword : '',
     enabled: String(draft.enabled),
     dailyTime: draft.dailyTime.trim(),
   }))

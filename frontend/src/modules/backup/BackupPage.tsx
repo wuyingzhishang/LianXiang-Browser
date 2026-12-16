@@ -1,3 +1,5 @@
+import { EncryptedBackup } from './components/EncryptedBackup'
+import { DesktopSync } from './DesktopSync'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Clock3, Settings2, Upload } from 'lucide-react'
@@ -54,6 +56,7 @@ function formatBackupRate(value?: number) {
 export function BackupPage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const [syncOpen, setSyncOpen] = useState(false)
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [backupScopeModalOpen, setBackupScopeModalOpen] = useState(false)
   const [backupTypeModalOpen, setBackupTypeModalOpen] = useState(false)
@@ -460,6 +463,8 @@ export function BackupPage() {
     void handleBackup(request.destinations, request.profileIds, '')
   }
 
+  if (syncOpen) return <DesktopSync onBack={() => setSyncOpen(false)} />
+  const locked = remoteBackupBusy || scheduledBackupBusy || actionLoading !== 'none'
   return (
     <div className="w-full space-y-4 animate-fade-in">
       {exportProgress && (
@@ -518,6 +523,8 @@ export function BackupPage() {
         onLocalDirectoryChange={setLocalBackupDirectory}
         actions={(
           <div className="flex max-w-full flex-wrap items-center justify-end gap-2" aria-label="备份操作">
+            <EncryptedBackup disabled={locked} onActivity={setActionLoading} progress={actionLoading === 'export' ? exportProgress : importProgress} />
+            <Button variant="secondary" size="sm" disabled={locked} onClick={() => setSyncOpen(true)}>多端同步</Button>
             <Button
               size="sm"
               onClick={() => {
@@ -526,10 +533,11 @@ export function BackupPage() {
               }}
               loading={actionLoading === 'export'}
               disabled={remoteBackupBusy || scheduledBackupBusy || actionLoading !== 'none'}
-              title="选择备份类型并开始备份"
+              variant="secondary"
+              title="兼容 ZIP 的普通条目未加密，请仅保存到可信位置"
             >
               <Upload className="h-4 w-4" />
-              备份
+              兼容 ZIP 备份
             </Button>
             <Button
               variant="secondary"
@@ -542,7 +550,7 @@ export function BackupPage() {
               title="导入本地 ZIP 备份"
             >
               <Upload className="h-4 w-4" />
-              导入
+              导入 ZIP
             </Button>
             <Button
               variant="secondary"

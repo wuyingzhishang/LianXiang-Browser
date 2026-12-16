@@ -10,6 +10,7 @@ import (
 
 func (a *App) shutdown(ctx context.Context) {
 	log := logger.New("App")
+	a.StopLANShare()
 	a.stopRuntimeEvents()
 	a.stopBackupScheduler()
 	a.stopProxySourceRefreshScheduler()

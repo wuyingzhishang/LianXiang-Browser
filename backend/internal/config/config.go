@@ -213,6 +213,8 @@ func (c *BackupConfig) UnmarshalYAML(node *yaml.Node) error {
 }
 
 type BackupScheduleConfig struct {
+	Encrypted         bool     `yaml:"encrypted,omitempty"`
+	SealedPassword    string   `yaml:"-" json:"-"`
 	Enabled           bool     `yaml:"enabled"`
 	DailyTime         string   `yaml:"daily_time"`
 	RecentBackupTimes []string `yaml:"recent_backup_times,omitempty"`

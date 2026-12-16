@@ -1,9 +1,9 @@
 package backend
 
 import (
-	"lianxiang-browser/backend/internal/config"
 	"errors"
 	"fmt"
+	"lianxiang-browser/backend/internal/config"
 	"os"
 	"path/filepath"
 )
@@ -15,6 +15,9 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		return nil, err
 	}
 	defer os.RemoveAll(extractRoot)
+	return a.applyVerifiedBackup(zipPath, extractRoot, manifest)
+}
+func (a *App) applyVerifiedBackup(zipPath, extractRoot string, manifest BackupManifest) (map[string]interface{}, error) {
 	if err := a.backupStopRuntimeForMaintenance(); err != nil {
 		return nil, fmt.Errorf("停止运行时失败，已中止备份导入: %w", err)
 	}

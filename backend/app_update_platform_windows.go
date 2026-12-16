@@ -37,14 +37,28 @@ func installedUpdateExecutable() (string, error) {
 	return "", fmt.Errorf("此功能适用于已安装的 Windows x64 版；便携版请从发布页更新")
 }
 
+func portableUpdateExecutable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if runtime.GOARCH == "amd64" && strings.EqualFold(filepath.Base(exe), "lianxiang-browser.exe") {
+		if st, err := os.Stat(filepath.Join(filepath.Dir(exe), "config.yaml")); err == nil && st.Mode().IsRegular() {
+			return exe, nil
+		}
+	}
+	return "", fmt.Errorf("未识别到标准 Windows x64 便携目录")
+}
+
 // The helper runs as the original desktop user. Only the NSIS installer requests elevation.
-func startUpdateHelper(exe, path, digest string) error {
+func startUpdateHelper(exe, path, digest string, portable bool) error {
 	sys, err := windows.GetSystemDirectory()
 	if err != nil {
 		return err
 	}
 	cmd := exec.Command(filepath.Join(sys, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-EncodedCommand", encodedUpdateHelper())
 	cmd.Env = append(os.Environ(), "LX_UPDATE_FILE="+path, "LX_UPDATE_HASH="+digest, "LX_UPDATE_APP="+exe, "LX_UPDATE_PID="+strconv.Itoa(os.Getpid()))
+	cmd.Env = append(cmd.Env, fmt.Sprintf("LX_UPDATE_PORTABLE=%t", portable))
 	hideWindow(cmd)
 	if err = cmd.Start(); err != nil {
 		return err

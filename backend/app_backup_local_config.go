@@ -1,8 +1,8 @@
 package backend
 
 import (
-	"lianxiang-browser/backend/internal/config"
 	"fmt"
+	"lianxiang-browser/backend/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,7 +102,8 @@ type backupLocalConfigFile struct {
 }
 
 type backupLocalSecrets struct {
-	Channels backupLocalChannelsSecrets `yaml:"channels"`
+	ScheduleSecret string                     `yaml:"schedule_secret,omitempty"`
+	Channels       backupLocalChannelsSecrets `yaml:"channels"`
 }
 
 type backupLocalChannelsSecrets struct {
@@ -144,9 +145,10 @@ type backupLocalConfigReadFile struct {
 }
 
 type backupLocalConfigReadBackup struct {
-	Channels backupLocalConfigReadChannels `yaml:"channels"`
-	OpenList config.OpenListChannelConfig  `yaml:"openlist"`
-	Schedule config.BackupScheduleConfig   `yaml:"schedule"`
+	ScheduleSecret string                        `yaml:"schedule_secret,omitempty"`
+	Channels       backupLocalConfigReadChannels `yaml:"channels"`
+	OpenList       config.OpenListChannelConfig  `yaml:"openlist"`
+	Schedule       config.BackupScheduleConfig   `yaml:"schedule"`
 }
 
 type backupLocalConfigReadChannels struct {
@@ -215,6 +217,7 @@ func backupConfigsEqual(left, right config.BackupConfig) bool {
 		left.Channels.S3.SessionToken == right.Channels.S3.SessionToken &&
 		left.Channels.S3.ForcePathStyle == right.Channels.S3.ForcePathStyle &&
 		left.Schedule.Enabled == right.Schedule.Enabled &&
+		left.Schedule.Encrypted == right.Schedule.Encrypted && left.Schedule.SealedPassword == right.Schedule.SealedPassword &&
 		left.Schedule.DailyTime == right.Schedule.DailyTime &&
 		backupScheduleTimesEqual(left.Schedule.RecentBackupTimes, right.Schedule.RecentBackupTimes)
 }
@@ -254,7 +257,7 @@ func backupHasS3Config(value config.BackupConfig) bool {
 }
 
 func backupHasLocalConfig(value config.BackupConfig) bool {
-	return backupHasLocalSecrets(value) || backupHasS3Config(value)
+	return backupHasLocalSecrets(value) || backupHasS3Config(value) || value.Schedule.SealedPassword != ""
 }
 
 func loadBackupLocalConfig(path string, base config.BackupConfig) (config.BackupConfig, bool, error) {
@@ -345,6 +348,7 @@ func loadBackupLocalConfig(path string, base config.BackupConfig) (config.Backup
 		}
 	}
 
+	settings.Schedule.SealedPassword = stored.Backup.ScheduleSecret
 	return normalizeBackupSettings(settings), true, nil
 }
 
@@ -375,6 +379,7 @@ func saveBackupLocalConfig(path string, value config.BackupConfig) error {
 
 	stored := backupLocalConfigFile{
 		Backup: backupLocalSecrets{
+			ScheduleSecret: value.Schedule.SealedPassword,
 			Channels: backupLocalChannelsSecrets{
 				OpenList: backupLocalOpenListSecrets{
 					AuthMode: authMode,

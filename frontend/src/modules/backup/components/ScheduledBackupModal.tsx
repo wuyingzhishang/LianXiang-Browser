@@ -21,6 +21,8 @@ type ScheduledBackupField = 'dailyTime'
 type ScheduledBackupErrors = Partial<Record<ScheduledBackupField, string>>
 
 const emptyDraft: ScheduledBackupDraft = {
+  encrypted: false,
+  backupPassword: '',
   enabled: false,
   dailyTime: '02:00',
 }
@@ -57,6 +59,7 @@ function statusLabel(settings: ScheduledBackupSettings) {
 }
 
 export function ScheduledBackupModal({ open, onClose, refreshToken = 0, onRequestOpenListConfig, onBusyChange }: ScheduledBackupModalProps) {
+  const [repeat, setRepeat] = useState('')
   const [draft, setDraft] = useState<ScheduledBackupDraft>(emptyDraft)
   const [settings, setSettings] = useState<ScheduledBackupSettings>(defaultScheduledBackupSettings)
   const [errors, setErrors] = useState<ScheduledBackupErrors>({})
@@ -67,6 +70,8 @@ export function ScheduledBackupModal({ open, onClose, refreshToken = 0, onReques
 
   useEffect(() => {
     if (!open) {
+      setRepeat('')
+      setDraft(emptyDraft)
       wasOpenRef.current = false
       return
     }
@@ -82,6 +87,8 @@ export function ScheduledBackupModal({ open, onClose, refreshToken = 0, onReques
         setSettings(next)
         if (!preserveDraft) {
           setDraft({
+            encrypted: next.encrypted,
+            backupPassword: '',
             enabled: next.enabled,
             dailyTime: next.dailyTime,
           })
@@ -120,6 +127,8 @@ export function ScheduledBackupModal({ open, onClose, refreshToken = 0, onReques
       return
     }
 
+    if (draft.encrypted && draft.backupPassword !== repeat) { setError('两次备份密码不一致'); return }
+    if (draft.enabled && draft.encrypted && !draft.backupPassword && !settings.passwordConfigured) { setError('请设置定时备份密码'); return }
     setSaving(true)
     setError('')
     try {
@@ -128,7 +137,7 @@ export function ScheduledBackupModal({ open, onClose, refreshToken = 0, onReques
       toast.success(draft.enabled ? `已设置每日 ${next.dailyTime} 自动备份` : '已关闭定时备份')
       onClose()
     } catch (saveError: any) {
-      setError(saveError?.message || '保存定时备份设置失败')
+      setError(typeof saveError === 'string' ? saveError : saveError?.message || '保存定时备份设置失败')
     } finally {
       setSaving(false)
     }
@@ -165,6 +174,17 @@ export function ScheduledBackupModal({ open, onClose, refreshToken = 0, onReques
             </div>
           </FormItem>
 
+          <FormItem label="整包加密">
+            <div className="flex items-center gap-3">
+              <Switch checked={draft.encrypted} disabled={saving} onChange={value => updateDraft('encrypted', value)} />
+              <span className="text-xs">{draft.encrypted ? '使用 .lxbak，密码由当前 Windows 用户保护' : '兼容 ZIP，远端可直接读取普通条目'}</span>
+            </div>
+          </FormItem>
+          {draft.encrypted && <div className="space-y-2">
+            <Input type="password" autoComplete="new-password" disabled={saving} value={draft.backupPassword} placeholder={settings.passwordConfigured ? '留空沿用现有密码' : '备份密码（至少 12 个字符）'} onChange={e => updateDraft('backupPassword', e.target.value)} />
+            <Input type="password" autoComplete="new-password" disabled={saving} value={repeat} placeholder="再次输入新密码" onChange={e => setRepeat(e.target.value)} />
+            <p className="text-xs text-[var(--color-text-muted)]">请另行保存密码。定时任务不展示恢复密钥，解锁失败会停止本次上传。</p>
+          </div>}
           {!settings.authConfigured && onRequestOpenListConfig && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 px-3 py-2 text-sm">
               <span className="text-[var(--color-text-secondary)]">OpenList 尚未配置</span>

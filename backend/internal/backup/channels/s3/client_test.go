@@ -1,13 +1,13 @@
 package s3
 
 import (
-	"lianxiang-browser/backend/internal/backup/channels"
 	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io"
+	"lianxiang-browser/backend/internal/backup/channels"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -126,6 +126,26 @@ func TestClientUploadListDownloadWithPrefixAndPagination(t *testing.T) {
 		t.Fatalf("last progress stage = %q, want %q", updates[len(updates)-1].Stage, channels.UploadProgressStageVerifying)
 	}
 
+	// All three formats may share the same directory but never the same list.
+	ctx := context.Background()
+	for _, name := range []string{"test.lxbak", "test.lxsync"} {
+		if _, err := client.Upload(ctx, localPath, name); err != nil {
+			t.Fatal(err)
+		}
+		dst := t.TempDir() + "/" + name
+		if err := client.Download(ctx, name, dst); err != nil {
+			t.Fatal(err)
+		}
+		if data, err := os.ReadFile(dst); err != nil || string(data) != string(content) {
+			t.Fatalf("%s roundtrip: %v", name, err)
+		}
+	}
+	if encrypted, err := client.ListEncrypted(ctx); err != nil || len(encrypted) != 1 || encrypted[0].Name != "test.lxbak" {
+		t.Fatalf("encrypted listing: %v %v", encrypted, err)
+	}
+	if revisions, err := client.ListSync(ctx); err != nil || len(revisions) != 1 || revisions[0].Name != "test.lxsync" {
+		t.Fatalf("sync listing: %v %v", revisions, err)
+	}
 	metadataPath := filepath.Join(t.TempDir(), "source.json")
 	metadata := []byte(`{"format":"ant-chrome-backup-metadata"}`)
 	if err := os.WriteFile(metadataPath, metadata, 0o644); err != nil {
@@ -312,10 +332,10 @@ func (store *memoryS3) handler() http.Handler {
 func (store *memoryS3) writeList(response http.ResponseWriter, token string) {
 	response.Header().Set("Content-Type", "application/xml")
 	if token == "page-2" {
-		_, _ = fmt.Fprint(response, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>lianxiang-browser/backups/ant-chrome-backup-20260830.zip</Key><LastModified>2026-08-30T10:00:00Z</LastModified><Size>5</Size></Contents><Contents><Key>lianxiang-browser/backups/ignore.json</Key><LastModified>2026-08-30T10:00:00Z</LastModified><Size>8</Size></Contents></ListBucketResult>`)
+		_, _ = fmt.Fprint(response, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>lianxiang-browser/backups/test.lxbak</Key><Size>17</Size></Contents><Contents><Key>lianxiang-browser/backups/ant-chrome-backup-20260830.zip</Key><LastModified>2026-08-30T10:00:00Z</LastModified><Size>5</Size></Contents><Contents><Key>lianxiang-browser/backups/ignore.json</Key><LastModified>2026-08-30T10:00:00Z</LastModified><Size>8</Size></Contents></ListBucketResult>`)
 		return
 	}
-	_, _ = fmt.Fprint(response, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page-2</NextContinuationToken><Contents><Key>lianxiang-browser/backups/ant-chrome-backup-20260831.zip</Key><LastModified>2026-08-31T10:00:00Z</LastModified><Size>17</Size></Contents></ListBucketResult>`)
+	_, _ = fmt.Fprint(response, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page-2</NextContinuationToken><Contents><Key>lianxiang-browser/backups/test.lxsync</Key><Size>17</Size></Contents><Contents><Key>lianxiang-browser/backups/ant-chrome-backup-20260831.zip</Key><LastModified>2026-08-31T10:00:00Z</LastModified><Size>17</Size></Contents></ListBucketResult>`)
 }
 
 func (store *memoryS3) writeObject(response http.ResponseWriter, key string) {

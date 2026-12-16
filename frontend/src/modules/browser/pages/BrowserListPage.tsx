@@ -818,6 +818,13 @@ export function BrowserListPage() {
         open={importModalOpen}
         busy={profilePackageBusy}
         onClose={() => setImportModalOpen(false)}
+        onBusyChange={setProfilePackageBusy}
+        onLocalImported={count => {
+          setImportModalOpen(false)
+          setSelectedIds(new Set())
+          toast.success(`已从本机 Chrome 导入 ${count} 个独立实例`)
+          void loadProfiles().catch(() => toast.error('导入已完成，请手动刷新实例列表'))
+        }}
         onImportChrome={(profileName) => { void handleImportChromeUserData(profileName) }}
         onImportPackage={() => { void handleImportProfiles(); setImportModalOpen(false) }}
       />

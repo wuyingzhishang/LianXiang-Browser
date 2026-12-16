@@ -736,11 +736,11 @@ export namespace backend {
 	    copiedFiles: number;
 	    skippedFiles: number;
 	    message: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ChromeUserDataImportResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.cancelled = source["cancelled"];
@@ -800,11 +800,11 @@ export namespace backend {
 	    customDataDir: string;
 	    useCustomDataDir: boolean;
 	    isCustomDirValid: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new DataDirectoryInfo(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.currentDataDir = source["currentDataDir"];
@@ -820,11 +820,11 @@ export namespace backend {
 	    migrateData: boolean;
 	    migrateChrome: boolean;
 	    migrateConfig: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new DataDirectoryMigrateOptions(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.sourceDir = source["sourceDir"];
@@ -838,11 +838,11 @@ export namespace backend {
 	    success: boolean;
 	    message: string;
 	    error?: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new DataDirectoryMigrateResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.success = source["success"];
@@ -853,15 +853,31 @@ export namespace backend {
 	export class DataDirectorySelectResult {
 	    selected: boolean;
 	    directory: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new DataDirectorySelectResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.selected = source["selected"];
 	        this.directory = source["directory"];
+	    }
+	}
+	export class LocalChromeProfile {
+	    directory: string;
+	    name: string;
+	    sizeBytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new LocalChromeProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.directory = source["directory"];
+	        this.name = source["name"];
+	        this.sizeBytes = source["sizeBytes"];
 	    }
 	}
 	export class ProfilePackageExportOptions {
@@ -1099,6 +1115,28 @@ export namespace backend {
 	        this.profileMappings = source["profileMappings"];
 	        this.warnings = source["warnings"];
 	        this.message = source["message"];
+	    }
+	}
+	export class ProfileStorageUsage {
+	    id: string;
+	    name: string;
+	    total: number;
+	    cache: number;
+	    running: boolean;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProfileStorageUsage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.total = source["total"];
+	        this.cache = source["cache"];
+	        this.running = source["running"];
+	        this.error = source["error"];
 	    }
 	}
 	export class ProxyBridgeWarmupResult {
@@ -1583,6 +1621,62 @@ export namespace backend {
 	        this.createdAt = source["createdAt"];
 	        this.filePath = source["filePath"];
 	    }
+	}
+	export class SyncRow {
+	    ID: string;
+	    Local: string;
+	    Action: string;
+	    Versions: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
+	        this.Local = source["Local"];
+	        this.Action = source["Action"];
+	        this.Versions = source["Versions"];
+	    }
+	}
+	export class SyncPreview {
+	    Token: string;
+	    Device: string;
+	    Rows: SyncRow[];
+	    History: string[];
+	    Updated: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Token = source["Token"];
+	        this.Device = source["Device"];
+	        this.Rows = this.convertValues(source["Rows"], SyncRow);
+	        this.History = source["History"];
+	        this.Updated = source["Updated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }
@@ -2108,6 +2202,29 @@ export namespace browser {
 	        this.title = source["title"];
 	        this.url = source["url"];
 	        this.active = source["active"];
+	    }
+	}
+
+}
+
+export namespace channels {
+	
+	export class File {
+	    Name: string;
+	    Size: number;
+	    ModifiedAt: string;
+	    Directory: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new File(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Name = source["Name"];
+	        this.Size = source["Size"];
+	        this.ModifiedAt = source["ModifiedAt"];
+	        this.Directory = source["Directory"];
 	    }
 	}
 

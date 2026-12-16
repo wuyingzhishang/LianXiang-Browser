@@ -331,3 +331,26 @@ test('download progress ignores invalid, stale and out-of-order events', async t
   reportUpdateProgress(100)
   assert.equal(useAppUpdate.getState().progress, 100)
 })
+
+test('a background cache request does not launch the installer', async t => {
+  const actions = []
+  setWails(t, {
+    CheckForUpdates: async () => ({ ok: true, currentVersion: '1.9.7', latestVersion: '1.10.0', updateAvailable: true, canInstall: true, portable: true, notes: 'Signed note' }),
+    CacheVerifiedUpdate: async v => actions.push(`cache ${v}`),
+    DownloadAndInstallUpdate: async () => actions.push('install'),
+  })
+  const { useAppUpdate } = await import('../src/modules/settings/appUpdate.ts')
+  t.after(() => useAppUpdate.setState(useAppUpdate.getInitialState(), true))
+  const { check, install } = useAppUpdate.getState()
+  assert.equal((await check()).notes, 'Signed note')
+  await install(true)
+  assert.equal(useAppUpdate.getState().phase, 'idle')
+  assert.equal(useAppUpdate.getState().cachedVersion, '1.10.0')
+  assert.deepEqual(actions, ['cache 1.10.0'])
+})
+
+test('session sync does not select conflicts, additions, deleted or unselected instances', async () => {
+  const { automaticChoices } = await import('../src/modules/backup/sessionSync.ts')
+  const rows = ['upload','download','same','proxy','conflict','removed','add','missing','upload'].map((Action, i) => ({ID:String(i),Action,Versions:{rev:'profile'}}))
+  assert.deepEqual(automaticChoices(rows,new Set(rows.slice(0,-1).map(r => r.ID))), {'0':'local','1':'rev'})
+})

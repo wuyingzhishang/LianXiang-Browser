@@ -1,9 +1,10 @@
 package backend
 
 import (
+	"fmt"
 	"lianxiang-browser/backend/internal/backup/channels/openlist"
 	"lianxiang-browser/backend/internal/config"
-	"fmt"
+	"lianxiang-browser/backend/internal/vault"
 	"strconv"
 	"strings"
 	"sync"
@@ -226,6 +227,23 @@ func (s *backupScheduler) execute(openList config.OpenListChannelConfig) {
 		return
 	}
 	defer s.app.maintenanceMu.Unlock()
+	s.mu.RLock()
+	schedule := s.settings.Schedule
+	s.mu.RUnlock()
+	if schedule.Encrypted {
+		password, err := scheduledSecret(schedule.SealedPassword, false)
+		if err != nil {
+			s.recordFailure(err.Error())
+			return
+		}
+		result, err := s.app.exportEncryptedLocked("openlist", password)
+		if err != nil {
+			s.recordFailure(err.Error())
+			return
+		}
+		s.recordSuccess(result["name"])
+		return
+	}
 	result, err := s.app.backupOpenListUploadLocked(map[string]string{
 		"baseURL":             openList.BaseURL,
 		"remotePath":          openList.RemotePath,
@@ -320,16 +338,18 @@ func (s *backupScheduler) snapshot() map[string]interface{} {
 
 func backupScheduledSettingsResult(settings config.BackupConfig, state backupScheduleState, authConfigured bool) map[string]interface{} {
 	return map[string]interface{}{
-		"enabled":           settings.Schedule.Enabled,
-		"dailyTime":         settings.Schedule.DailyTime,
-		"authConfigured":    authConfigured,
-		"tokenConfigured":   strings.TrimSpace(settings.Channels.OpenList.Token) != "",
-		"status":            state.Status,
-		"lastRunAt":         state.LastRunAt,
-		"lastSuccessAt":     state.LastSuccessAt,
-		"lastError":         state.LastError,
-		"lastRemoteName":    state.LastRemoteName,
-		"recentBackupTimes": append([]string(nil), normalizeBackupScheduleTimes(settings.Schedule.RecentBackupTimes)...),
+		"enabled":            settings.Schedule.Enabled,
+		"encrypted":          settings.Schedule.Encrypted,
+		"passwordConfigured": settings.Schedule.SealedPassword != "",
+		"dailyTime":          settings.Schedule.DailyTime,
+		"authConfigured":     authConfigured,
+		"tokenConfigured":    strings.TrimSpace(settings.Channels.OpenList.Token) != "",
+		"status":             state.Status,
+		"lastRunAt":          state.LastRunAt,
+		"lastSuccessAt":      state.LastSuccessAt,
+		"lastError":          state.LastError,
+		"lastRemoteName":     state.LastRemoteName,
+		"recentBackupTimes":  append([]string(nil), normalizeBackupScheduleTimes(settings.Schedule.RecentBackupTimes)...),
 	}
 }
 
@@ -437,6 +457,29 @@ func (s *backupScheduler) saveSchedule(input map[string]string) (map[string]inte
 		}
 	}
 
+	if raw, ok := input["encrypted"]; ok {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("定时加密设置无效")
+		}
+		next.Schedule.Encrypted = enabled
+		if !enabled {
+			next.Schedule.SealedPassword = ""
+		} else if password := input["backupPassword"]; password != "" {
+			if err = vault.ValidatePassword(password); err != nil {
+				return nil, err
+			}
+			next.Schedule.SealedPassword, err = scheduledSecret(password, true)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	if next.Schedule.Enabled && next.Schedule.Encrypted {
+		if _, err := scheduledSecret(next.Schedule.SealedPassword, false); err != nil {
+			return nil, err
+		}
+	}
 	return s.commitSettingsLocked(next)
 }
 

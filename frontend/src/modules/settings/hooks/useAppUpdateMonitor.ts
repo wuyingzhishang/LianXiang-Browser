@@ -31,6 +31,10 @@ export function useAppUpdateMonitor() {
       const { result, checkError } = useAppUpdate.getState()
       if (!automatic || checkError || !result?.updateAvailable || result.latestVersion === notifiedVersion) return
       notifiedVersion = result.latestVersion
+      if (localStorage.getItem('lx.update.skip') === result.latestVersion) return
+      if (result.canInstall && localStorage.getItem('lx.update.prefetch') === 'yes') {
+        void useAppUpdate.getState().install(true)
+      }
       toast.info(`当前版本为 v${result.currentVersion}。`, 8_000, {
         title: `发现新版本 v${result.latestVersion}`,
         source: 'system',

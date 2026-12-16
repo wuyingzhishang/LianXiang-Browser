@@ -85,11 +85,35 @@ func (a *App) importChromeUserDataFromPath(sourceDir, profileName string) (Chrom
 		return ChromeUserDataImportResult{}, fmt.Errorf("该目录仍被 Chrome 使用，请先关闭使用此目录的所有 Chrome 窗口后再导入")
 	}
 
-	profileID := uuid.NewString()
 	profileName = strings.TrimSpace(profileName)
 	if profileName == "" {
 		profileName = buildChromeImportProfileName(sourceDir)
 	}
+	profile, err := a.newChromeImportProfile(profileName)
+	if err != nil {
+		return ChromeUserDataImportResult{}, err
+	}
+	var stats chromeUserDataCopyStats
+	err = a.saveChromeImports(sourceDir, []*browser.Profile{profile}, func(_ int, stagingDir string) error {
+		var copyErr error
+		stats, copyErr = copyChromeUserDataDir(sourceDir, stagingDir)
+		return copyErr
+	})
+	if err != nil {
+		return ChromeUserDataImportResult{}, err
+	}
+	return ChromeUserDataImportResult{
+		ProfileID:    profile.ProfileId,
+		ProfileName:  profile.ProfileName,
+		SourceDir:    sourceDir,
+		CopiedFiles:  stats.Copied,
+		SkippedFiles: stats.Skipped,
+		Message:      "Chrome 用户数据已导入",
+	}, nil
+}
+
+func (a *App) newChromeImportProfile(profileName string) (*browser.Profile, error) {
+	profileID := uuid.NewString()
 	profile := &browser.Profile{
 		ProfileId:   profileID,
 		ProfileName: profileName,
@@ -101,62 +125,77 @@ func (a *App) importChromeUserDataFromPath(sourceDir, profileName string) (Chrom
 		UpdatedAt:   time.Now().Format(time.RFC3339),
 	}
 	if _, _, err := a.browserMgr.ApplyDefaults(profile); err != nil {
-		return ChromeUserDataImportResult{}, fmt.Errorf("初始化导入实例失败: %w", err)
+		return nil, fmt.Errorf("初始化导入实例失败: %w", err)
 	}
 
-	targetDir := a.browserMgr.ResolveUserDataDir(profile)
-	stagingDir := targetDir + ".chrome-import-" + uuid.NewString()
-	if err := ensureSeparateChromeImportPaths(sourceDir, targetDir); err != nil {
-		return ChromeUserDataImportResult{}, err
-	}
-	stats, err := copyChromeUserDataDir(sourceDir, stagingDir)
-	if err != nil {
-		_ = os.RemoveAll(stagingDir)
-		return ChromeUserDataImportResult{}, fmt.Errorf("复制 Chrome 用户数据失败: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(targetDir), 0o755); err != nil {
-		_ = os.RemoveAll(stagingDir)
-		return ChromeUserDataImportResult{}, fmt.Errorf("创建实例数据目录失败: %w", err)
-	}
-	if _, err := os.Stat(targetDir); err == nil {
-		_ = os.RemoveAll(stagingDir)
-		return ChromeUserDataImportResult{}, fmt.Errorf("目标实例数据目录已存在，请重试")
-	} else if !os.IsNotExist(err) {
-		_ = os.RemoveAll(stagingDir)
-		return ChromeUserDataImportResult{}, fmt.Errorf("检查实例数据目录失败: %w", err)
-	}
-	if err := os.Rename(stagingDir, targetDir); err != nil {
-		_ = os.RemoveAll(stagingDir)
-		return ChromeUserDataImportResult{}, fmt.Errorf("保存实例数据失败: %w", err)
+	return profile, nil
+}
+
+// Only register the batch after all copies succeed. Roll back exclusively the
+// directories created here, never a pre-existing instance or the Chrome source.
+func (a *App) saveChromeImports(sourceDir string, profiles []*browser.Profile, copyData func(int, string) error) error {
+	var created []string
+	defer func() {
+		for _, path := range created {
+			_ = os.RemoveAll(path)
+		}
+	}()
+	for i, profile := range profiles {
+		target := a.browserMgr.ResolveUserDataDir(profile)
+		if err := ensureSeparateChromeImportPaths(sourceDir, target); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return fmt.Errorf("创建实例数据目录失败: %w", err)
+		}
+		stage, err := os.MkdirTemp(filepath.Dir(target), ".chrome-import-*")
+		if err != nil {
+			return fmt.Errorf("创建临时目录失败: %w", err)
+		}
+		created = append(created, stage)
+		if err := copyData(i, stage); err != nil {
+			return fmt.Errorf("复制 Chrome 配置「%s」失败: %w", profile.ProfileName, err)
+		}
+		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			return fmt.Errorf("目标实例目录已存在或无法访问，请重试")
+		}
+		if err := os.Rename(stage, target); err != nil {
+			return fmt.Errorf("保存实例数据失败: %w", err)
+		}
+		created[i] = target
 	}
 
-	a.browserMgr.InitData()
-	a.browserMgr.Mutex.Lock()
-	a.browserMgr.Profiles[profile.ProfileId] = profile
-	if err := a.browserMgr.SaveProfiles(); err != nil {
-		delete(a.browserMgr.Profiles, profile.ProfileId)
-		_ = a.browserMgr.SaveProfiles()
-		a.browserMgr.Mutex.Unlock()
-		_ = os.RemoveAll(targetDir)
-		return ChromeUserDataImportResult{}, fmt.Errorf("保存导入实例失败: %w", err)
+	mgr := a.browserMgr
+	mgr.InitData()
+	mgr.Mutex.Lock()
+	for _, profile := range profiles {
+		mgr.Profiles[profile.ProfileId] = profile
 	}
-	a.browserMgr.Mutex.Unlock()
+	var saveErr error
+	if mgr.ProfileDAO != nil {
+		saveErr = mgr.ProfileDAO.UpsertMany(profiles)
+	} else {
+		saveErr = mgr.SaveProfiles()
+	}
+	if saveErr != nil {
+		for _, profile := range profiles {
+			delete(mgr.Profiles, profile.ProfileId)
+		}
+		mgr.Mutex.Unlock()
+		return fmt.Errorf("保存导入实例失败: %w", saveErr)
+	}
+	created = nil
+	mgr.Mutex.Unlock()
 	if a.launchCodeSvc != nil {
-		if code, codeErr := a.launchCodeSvc.EnsureCode(profile.ProfileId); codeErr == nil {
-			a.browserMgr.Mutex.Lock()
-			profile.LaunchCode = code
-			a.browserMgr.Mutex.Unlock()
+		for _, profile := range profiles {
+			if code, err := a.launchCodeSvc.EnsureCode(profile.ProfileId); err == nil {
+				mgr.Mutex.Lock()
+				profile.LaunchCode = code
+				mgr.Mutex.Unlock()
+			}
 		}
 	}
-
-	return ChromeUserDataImportResult{
-		ProfileID:    profile.ProfileId,
-		ProfileName:  profile.ProfileName,
-		SourceDir:    sourceDir,
-		CopiedFiles:  stats.Copied,
-		SkippedFiles: stats.Skipped,
-		Message:      "Chrome 用户数据已导入",
-	}, nil
+	return nil
 }
 
 func validateChromeUserDataDir(sourceDir string) (string, error) {

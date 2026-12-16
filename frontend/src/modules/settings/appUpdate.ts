@@ -6,6 +6,8 @@ interface UpdateResult {
   latestVersion: string
   updateAvailable: boolean
   canInstall: boolean
+  notes: string
+  portable: boolean
   installerSize: number
   installUnavailableReason: string
 }
@@ -20,7 +22,8 @@ interface AppUpdateState {
   lastAttemptAt: number
   retryAtMs: number
   check: () => Promise<UpdateResult | null>
-  install: () => Promise<void>
+  cachedVersion: string
+  install: (cacheOnly?: boolean) => Promise<void>
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -29,6 +32,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export const useAppUpdate = create<AppUpdateState>((set, get) => ({
+  cachedVersion: '',
   desktop: false,
   phase: 'idle',
   progress: 0,
@@ -52,6 +56,8 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
         latestVersion: data.latestVersion,
         updateAvailable: data.updateAvailable === true,
         canInstall: data.canInstall === true,
+        notes: typeof data.notes === 'string' ? data.notes : '',
+        portable: data.portable === true,
         installerSize: Number.isSafeInteger(data.installerSize) ? data.installerSize : 0,
         installUnavailableReason: data.installUnavailableReason || '',
       }
@@ -62,11 +68,16 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
       return null
     }
   },
-  async install() {
+  async install(cacheOnly = false) {
     const { phase, result, checkError } = get()
     if (phase !== 'idle' || checkError || !result?.updateAvailable || !result.canInstall || !result.latestVersion) return
     set({ phase: 'downloading', progress: 0, installError: '' })
     try {
+      if (cacheOnly) {
+        await invokeDesktop('CacheVerifiedUpdate', result.latestVersion)
+        set({ phase: 'idle', cachedVersion: result.latestVersion })
+        return
+      }
       await invokeDesktop('DownloadAndInstallUpdate', result.latestVersion)
       set({ phase: 'restarting' })
     } catch (error) {

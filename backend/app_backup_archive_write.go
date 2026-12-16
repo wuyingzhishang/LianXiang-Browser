@@ -1,11 +1,12 @@
 package backend
 
 import (
-	"lianxiang-browser/backend/internal/backup"
 	"archive/zip"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
+	"lianxiang-browser/backend/internal/backup"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,147 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("创建导出文件失败: %w", err)
 	}
-	w := zip.NewWriter(f)
+	includedEntries, skippedEntries, fileCount, writeErr := writeBackupStream(f, zipPath, scope, manifest, emit)
+	fileCloseErr := f.Close()
+	if writeErr != nil {
+		emit("error", 100, writeErr.Error(), nil)
+		_ = os.Remove(tmpPath)
+		return 0, 0, 0, writeErr
+	}
+	if fileCloseErr != nil {
+		emit("error", 100, fileCloseErr.Error(), nil)
+		_ = os.Remove(tmpPath)
+		return 0, 0, 0, fileCloseErr
+	}
+	if err := os.Rename(tmpPath, zipPath); err != nil {
+		emit("error", 100, err.Error(), nil)
+		_ = os.Remove(tmpPath)
+		return 0, 0, 0, fmt.Errorf("写入导出文件失败: %w", err)
+	}
+	if _, err := backupWriteMetadata(zipPath, manifest, includedEntries, skippedEntries); err != nil {
+		emit("warning", 100, fmt.Sprintf("备份文件已生成，但元数据文件写入失败：%v", err), nil)
+	}
+	return includedEntries, skippedEntries, fileCount, nil
+}
+
+// Account for directories and the manifest as well as payload files. Enforce
+// limits on actual writes, not just stat sizes (a file can grow while read).
+type backupZipWriter struct {
+	*zip.Writer
+	entries   int
+	remaining uint64
+}
+
+type backupBudgetWriter struct {
+	dst       io.Writer
+	remaining uint64
+	total     *uint64
+}
+
+func (b *backupBudgetWriter) Write(p []byte) (int, error) {
+	if uint64(len(p)) > b.remaining || (b.total != nil && uint64(len(p)) > *b.total) {
+		return 0, fmt.Errorf("备份数据超过恢复大小限制，请缩小备份范围")
+	}
+	n, err := b.dst.Write(p)
+	b.remaining -= uint64(n)
+	if b.total != nil {
+		*b.total -= uint64(n)
+	}
+	return n, err
+}
+func (w *backupZipWriter) Create(name string) (io.Writer, error) {
+	return w.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate})
+}
+func (w *backupZipWriter) CreateHeader(h *zip.FileHeader) (io.Writer, error) {
+	if w.entries >= backupImportUnzipLimits.MaxEntries {
+		return nil, fmt.Errorf("备份条目数量超过恢复上限 %d", backupImportUnzipLimits.MaxEntries)
+	}
+	limit := backupImportUnzipLimits.MaxSingleFileBytes
+	if h.UncompressedSize64 > limit || h.UncompressedSize64 > w.remaining {
+		return nil, fmt.Errorf("备份文件超过恢复大小限制：%s", h.Name)
+	}
+	dst, err := w.Writer.CreateHeader(h)
+	if err != nil {
+		return nil, err
+	}
+	w.entries++
+	return &backupBudgetWriter{dst: dst, remaining: limit, total: &w.remaining}, nil
+}
+
+func backupZipAddDir(w *backupZipWriter, srcDir, archiveBase, outputZipPath, outputMetadataPath string, progress func(int64)) (backupArchiveStats, error) {
+	base := strings.TrimSuffix(filepath.ToSlash(strings.TrimSpace(archiveBase)), "/")
+	if base == "" {
+		return backupArchiveStats{}, fmt.Errorf("archive base 不能为空")
+	}
+	stats := newBackupArchiveStats()
+	if _, err := w.Create(base + "/"); err != nil {
+		return backupArchiveStats{}, err
+	}
+	err := filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if backupSamePath(path, outputZipPath) || backupSamePath(path, outputZipPath+".tmp") || backupSamePath(path, outputMetadataPath) || backupSamePath(path, outputMetadataPath+".tmp") {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		rel, err := filepath.Rel(srcDir, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		targetName := base + "/" + rel
+		if d.IsDir() {
+			_, err := w.Create(strings.TrimSuffix(targetName, "/") + "/")
+			return err
+		}
+		if err := backupZipAddFile(w, path, targetName, &stats, progress); err != nil {
+			return err
+		}
+		return nil
+	})
+	return stats, err
+}
+
+func backupZipAddFile(w *backupZipWriter, srcFile, archivePath string, stats *backupArchiveStats, progress func(int64)) error {
+	info, err := os.Stat(srcFile)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return fmt.Errorf("不支持将目录按文件写入: %s", srcFile)
+	}
+	header, err := zip.FileInfoHeader(info)
+	if err != nil {
+		return err
+	}
+	header.Name = strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(archivePath)), "/")
+	header.Method = zip.Deflate
+	if header.Name == "" {
+		return fmt.Errorf("archivePath 不能为空")
+	}
+	writer, err := w.CreateHeader(header)
+	if err != nil {
+		return err
+	}
+	if stats == nil {
+		return fmt.Errorf("备份条目统计器不能为空")
+	}
+	return stats.addFileWithProgress(header.Name, srcFile, writer, func(bytesWritten int64) {
+		if progress != nil {
+			progress(stats.byteSize + bytesWritten)
+		}
+	})
+}
+
+func writeBackupStream(dst io.Writer, zipPath string, scope backup.Scope, manifest backup.Manifest, emit func(string, int, string, *backupProgressMeta)) (int, int, int, error) {
+	compressed := &backupBudgetWriter{dst: dst, remaining: backupImportUnzipLimits.MaxCompressedBytes}
+	w := &backupZipWriter{Writer: zip.NewWriter(compressed), remaining: backupImportUnzipLimits.MaxUncompressedBytes}
 
 	includedEntries := 0
 	skippedEntries := 0
@@ -122,100 +263,8 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 	}()
 
 	closeErr := w.Close()
-	fileCloseErr := f.Close()
 	if writeErr != nil {
-		emit("error", 100, writeErr.Error(), nil)
-		_ = os.Remove(tmpPath)
 		return 0, 0, 0, writeErr
 	}
-	if closeErr != nil {
-		emit("error", 100, closeErr.Error(), nil)
-		_ = os.Remove(tmpPath)
-		return 0, 0, 0, closeErr
-	}
-	if fileCloseErr != nil {
-		emit("error", 100, fileCloseErr.Error(), nil)
-		_ = os.Remove(tmpPath)
-		return 0, 0, 0, fileCloseErr
-	}
-	if err := os.Rename(tmpPath, zipPath); err != nil {
-		emit("error", 100, err.Error(), nil)
-		_ = os.Remove(tmpPath)
-		return 0, 0, 0, fmt.Errorf("写入导出文件失败: %w", err)
-	}
-	if _, err := backupWriteMetadata(zipPath, manifest, includedEntries, skippedEntries); err != nil {
-		emit("warning", 100, fmt.Sprintf("备份文件已生成，但元数据文件写入失败：%v", err), nil)
-	}
-	return includedEntries, skippedEntries, fileCount, nil
-}
-
-func backupZipAddDir(w *zip.Writer, srcDir, archiveBase, outputZipPath, outputMetadataPath string, progress func(int64)) (backupArchiveStats, error) {
-	base := strings.TrimSuffix(filepath.ToSlash(strings.TrimSpace(archiveBase)), "/")
-	if base == "" {
-		return backupArchiveStats{}, fmt.Errorf("archive base 不能为空")
-	}
-	stats := newBackupArchiveStats()
-	if _, err := w.Create(base + "/"); err != nil {
-		return backupArchiveStats{}, err
-	}
-	err := filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if backupSamePath(path, outputZipPath) || backupSamePath(path, outputZipPath+".tmp") || backupSamePath(path, outputMetadataPath) || backupSamePath(path, outputMetadataPath+".tmp") {
-			return nil
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return nil
-		}
-		rel, err := filepath.Rel(srcDir, path)
-		if err != nil {
-			return err
-		}
-		if rel == "." {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
-		targetName := base + "/" + rel
-		if d.IsDir() {
-			_, err := w.Create(strings.TrimSuffix(targetName, "/") + "/")
-			return err
-		}
-		if err := backupZipAddFile(w, path, targetName, &stats, progress); err != nil {
-			return err
-		}
-		return nil
-	})
-	return stats, err
-}
-
-func backupZipAddFile(w *zip.Writer, srcFile, archivePath string, stats *backupArchiveStats, progress func(int64)) error {
-	info, err := os.Stat(srcFile)
-	if err != nil {
-		return err
-	}
-	if info.IsDir() {
-		return fmt.Errorf("不支持将目录按文件写入: %s", srcFile)
-	}
-	header, err := zip.FileInfoHeader(info)
-	if err != nil {
-		return err
-	}
-	header.Name = strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(archivePath)), "/")
-	header.Method = zip.Deflate
-	if header.Name == "" {
-		return fmt.Errorf("archivePath 不能为空")
-	}
-	writer, err := w.CreateHeader(header)
-	if err != nil {
-		return err
-	}
-	if stats == nil {
-		return fmt.Errorf("备份条目统计器不能为空")
-	}
-	return stats.addFileWithProgress(header.Name, srcFile, writer, func(bytesWritten int64) {
-		if progress != nil {
-			progress(stats.byteSize + bytesWritten)
-		}
-	})
+	return includedEntries, skippedEntries, fileCount, closeErr
 }

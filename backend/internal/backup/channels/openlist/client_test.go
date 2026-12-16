@@ -1,9 +1,9 @@
 package openlist
 
 import (
-	"lianxiang-browser/backend/internal/backup/channels"
 	"bytes"
 	"context"
+	"lianxiang-browser/backend/internal/backup/channels"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -210,6 +210,26 @@ func TestClientUploadListDownload(t *testing.T) {
 	}
 	if string(metadataDownloaded) != string(metadata) {
 		t.Fatalf(`downloaded metadata = %q, want %q`, metadataDownloaded, metadata)
+	}
+	// All three formats may share the same directory but never the same list.
+	ctx := context.Background()
+	for _, name := range []string{"test.lxbak", "test.lxsync"} {
+		if _, err := client.Upload(ctx, localPath, name); err != nil {
+			t.Fatal(err)
+		}
+		dst := t.TempDir() + "/" + name
+		if err := client.Download(ctx, name, dst); err != nil {
+			t.Fatal(err)
+		}
+		if data, err := os.ReadFile(dst); err != nil || string(data) != string(content) {
+			t.Fatalf("%s roundtrip: %v", name, err)
+		}
+	}
+	if encrypted, err := client.ListEncrypted(ctx); err != nil || len(encrypted) != 1 || encrypted[0].Name != "test.lxbak" {
+		t.Fatalf("encrypted listing: %v %v", encrypted, err)
+	}
+	if revisions, err := client.ListSync(ctx); err != nil || len(revisions) != 1 || revisions[0].Name != "test.lxsync" {
+		t.Fatalf("sync listing: %v %v", revisions, err)
 	}
 	items, err := client.List(context.Background())
 	if err != nil {

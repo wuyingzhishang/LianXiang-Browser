@@ -1,7 +1,6 @@
 package s3
 
 import (
-	"lianxiang-browser/backend/internal/backup/channels"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -10,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"lianxiang-browser/backend/internal/backup/channels"
 	"net"
 	"net/http"
 	"net/url"
@@ -169,6 +169,15 @@ func (client *Client) Test(ctx context.Context) error {
 }
 
 func (client *Client) List(ctx context.Context) ([]File, error) {
+	return client.listBySuffix(ctx, ".zip")
+}
+func (client *Client) ListSync(ctx context.Context) ([]File, error) {
+	return client.listBySuffix(ctx, ".lxsync")
+}
+func (client *Client) ListEncrypted(ctx context.Context) ([]File, error) {
+	return client.listBySuffix(ctx, ".lxbak")
+}
+func (client *Client) listBySuffix(ctx context.Context, suffix string) ([]File, error) {
 	ctx = ensureContext(ctx)
 	result := make([]File, 0)
 	seen := make(map[string]struct{})
@@ -216,7 +225,7 @@ func (client *Client) List(ctx context.Context) ([]File, error) {
 
 		for _, object := range page.Contents {
 			name, ok := client.objectName(object.Key)
-			if !ok || strings.EqualFold(name, ".uploading") || !strings.HasSuffix(strings.ToLower(name), ".zip") {
+			if !ok || strings.EqualFold(name, ".uploading") || !strings.HasSuffix(strings.ToLower(name), suffix) {
 				continue
 			}
 			if _, exists := seen[name]; exists {
@@ -262,7 +271,11 @@ func (client *Client) Upload(ctx context.Context, localPath, fileName string) (F
 	if err != nil {
 		return File{}, err
 	}
-	return client.uploadFile(ctx, localPath, cleanName, "backup", "application/zip", nil)
+	contentType := "application/zip"
+	if !strings.HasSuffix(strings.ToLower(cleanName), ".zip") {
+		contentType = "application/octet-stream"
+	}
+	return client.uploadFile(ctx, localPath, cleanName, "backup", contentType, nil)
 }
 
 func (client *Client) UploadWithProgress(ctx context.Context, localPath, fileName string, progress channels.UploadProgressFunc) (File, error) {
@@ -397,7 +410,7 @@ func (client *Client) Download(ctx context.Context, fileName, localPath string) 
 	if err != nil {
 		return fmt.Errorf("create downloaded backup failed: %w", err)
 	}
-	written, copyErr := io.Copy(file, response.Body)
+	written, copyErr := channels.CopyArchive(file, response.Body, cleanName)
 	closeErr := file.Close()
 	if copyErr != nil {
 		_ = os.Remove(temporaryPath)
@@ -893,8 +906,8 @@ func cleanFileName(value string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("invalid remote backup file name")
 	}
-	if !strings.HasSuffix(strings.ToLower(name), ".zip") {
-		return "", fmt.Errorf("remote backup file must use .zip suffix")
+	if !strings.HasSuffix(strings.ToLower(name), ".zip") && !strings.HasSuffix(strings.ToLower(name), ".lxbak") && !strings.HasSuffix(strings.ToLower(name), ".lxsync") {
+		return "", fmt.Errorf("unsupported remote archive suffix")
 	}
 	return name, nil
 }

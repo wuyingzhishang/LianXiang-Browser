@@ -81,4 +81,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          LX_UPDATE_SIGNING_KEY: ${{ secrets.LX_UPDATE_SIGNING_KEY }}
+          LX_ASSET_BASE: ${{ vars.LX_ASSET_BASE }}
         run: python3 .github/scripts/windows-release.py publish

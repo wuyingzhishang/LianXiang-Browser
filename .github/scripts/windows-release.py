@@ -9,7 +9,13 @@ from pathlib import Path
 
 
 def run(*args):
-    return subprocess.check_output(args, text=True, encoding="utf-8").strip()
+    env = os.environ.copy()
+    if args[0] == "node":
+        env.pop("GH_TOKEN", None)
+        env.pop("GITHUB_TOKEN", None)
+    else:
+        env.pop("LX_UPDATE_SIGNING_KEY", None)
+    return subprocess.check_output(args, text=True, encoding="utf-8", env=env).strip()
 
 
 def version(value):
@@ -99,12 +105,21 @@ def write_update_manifest(folder, tag, number):
         raise ValueError("Installer version does not match the release tag")
     installer = folder / f"LianXiangBrowser-Setup-{number}.exe"
     repo = os.environ["GITHUB_REPOSITORY"]
-    asset = {"name": installer.name, "state": "uploaded", "size": installer.stat().st_size,
-             "digest": "sha256:" + hashlib.sha256(installer.read_bytes()).hexdigest(),
-             "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{installer.name}"}
-    # Keep the four verified build inputs unchanged for retries.
+    base = os.environ.get("LX_ASSET_BASE", "").rstrip("/") or f"https://github.com/{repo}/releases/download"
+    if not base.startswith("https://"):
+        raise ValueError("Only HTTPS assets can be published")
+    def asset(path):
+        return {"name": path.name, "state": "uploaded", "size": path.stat().st_size,
+                "digest": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+                "browser_download_url": f"{base}/{tag}/{path.name}"}
+    payload = {"tag_name": tag, "assets": [asset(installer), asset(folder / f"LianXiangBrowser-{number}-windows-amd64.exe")]}
+    for source in (Path(f"docs/changelogs/{number}.md"), Path(f"docs/changelogs/v{number}.md"), Path(f"RELEASE-NOTES-v{number}.md")):
+        if source.is_file():
+            payload["body"] = source.read_text(encoding="utf-8")[:16000]
+            break
     path = folder.parent / "latest.json"
-    path.write_text(json.dumps({"tag_name": tag, "assets": [asset]}, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    run("node", str(Path(__file__).with_name("sign-update.mjs")), str(path))
     return path
 
 
