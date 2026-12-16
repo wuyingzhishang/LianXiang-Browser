@@ -96,7 +96,7 @@ func (a *App) importChromeUserDataFromPath(sourceDir, profileName string) (Chrom
 	var stats chromeUserDataCopyStats
 	err = a.saveChromeImports(sourceDir, []*browser.Profile{profile}, func(_ int, stagingDir string) error {
 		var copyErr error
-		stats, copyErr = copyChromeUserDataDir(sourceDir, stagingDir)
+		stats, copyErr = copyChromeUserDataDir(sourceDir, stagingDir, nil)
 		return copyErr
 	})
 	if err != nil {
@@ -294,7 +294,7 @@ func canonicalChromeImportPath(path string) (string, error) {
 	return filepath.Join(resolvedParent, filepath.Base(abs)), nil
 }
 
-func copyChromeUserDataDir(sourceDir, targetDir string) (chromeUserDataCopyStats, error) {
+func copyChromeUserDataDir(sourceDir, targetDir string, onFile func()) (chromeUserDataCopyStats, error) {
 	stats := chromeUserDataCopyStats{}
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return stats, err
@@ -304,13 +304,16 @@ func copyChromeUserDataDir(sourceDir, targetDir string) (chromeUserDataCopyStats
 			return walkErr
 		}
 		if path == sourceDir {
+			if !entry.IsDir() || entry.Type()&os.ModeIrregular != 0 {
+				return fmt.Errorf("Chrome 数据源不是普通目录，请重新选择")
+			}
 			return nil
 		}
 		rel, err := filepath.Rel(sourceDir, path)
 		if err != nil {
 			return err
 		}
-		if entry.Type()&os.ModeSymlink != 0 || shouldSkipChromeImportPath(rel, entry.IsDir()) {
+		if (!entry.IsDir() && !entry.Type().IsRegular()) || entry.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 || shouldSkipChromeImportPath(rel, entry.IsDir()) {
 			stats.Skipped++
 			if entry.IsDir() {
 				return filepath.SkipDir
@@ -328,6 +331,9 @@ func copyChromeUserDataDir(sourceDir, targetDir string) (chromeUserDataCopyStats
 			return err
 		}
 		stats.Copied++
+		if onFile != nil {
+			onFile()
+		}
 		return nil
 	})
 	return stats, err

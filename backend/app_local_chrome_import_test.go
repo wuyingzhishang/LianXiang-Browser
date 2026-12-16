@@ -200,3 +200,93 @@ func TestLocalChromeSQLiteBatch(t *testing.T) {
 		t.Fatalf("unexpected saved rows: %+v %v", rows, err)
 	}
 }
+
+func TestLocalChromeCloneWhole(t *testing.T) {
+	app, root := localChromeFixture(t)
+	writeChromeImportTestFile(t, root, "Profile 1/Sessions/Session_42", "session")
+	writeChromeImportTestFile(t, root, "Default/CustomData/file", "extra")
+	writeChromeImportTestFile(t, root, "Default/Cache/file", "cache")
+	writeChromeImportTestFile(t, root, "DevToolsActivePort", "volatile")
+	writeChromeImportTestFile(t, root, "Profile 1/db/LOCK", "volatile")
+	writeChromeImportTestFile(t, root, "Profile 1/db/temp.tmp", "volatile")
+	if err := os.Symlink(filepath.Join(root, "Default"), filepath.Join(root, "linked")); err != nil {
+		t.Log("symlink unavailable:", err)
+	}
+	count, err := app.BrowserLocalChromeClone([]string{"Profile 1", "Default"}, true)
+	if err != nil || count != 1 || len(app.browserMgr.Profiles) != 1 {
+		t.Fatalf("whole clone: %d, %v", count, err)
+	}
+	for _, p := range app.browserMgr.Profiles {
+		dst := app.browserMgr.ResolveUserDataDir(p)
+		for _, rel := range []string{"Local State", "Default/Preferences", "Default/CustomData/file", "Profile 1/Bookmarks", "Profile 1/Sessions/Session_42"} {
+			want, err := os.ReadFile(filepath.Join(root, rel))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(dst, rel))
+			if err != nil || string(got) != string(want) {
+				t.Errorf("%s not copied verbatim: %v", rel, err)
+			}
+		}
+		for _, rel := range []string{"Default/Cache", "DevToolsActivePort", "Profile 1/db/LOCK", "Profile 1/db/temp.tmp", "linked"} {
+			if _, err := os.Lstat(filepath.Join(dst, rel)); !os.IsNotExist(err) {
+				t.Errorf("copied volatile path: %s", rel)
+			}
+		}
+		writeChromeImportTestFile(t, dst, "Profile 1/Bookmarks", "changed")
+		if data, err := os.ReadFile(filepath.Join(root, "Profile 1/Bookmarks")); err != nil || string(data) != "Profile 1" {
+			t.Fatal("source modified")
+		}
+	}
+}
+
+func TestLocalChromeCloneSeparate(t *testing.T) {
+	app, root := localChromeFixture(t)
+	for _, dir := range []string{"Default", "Profile 1"} {
+		writeChromeImportTestFile(t, root, dir+"/Sessions/Tabs_1", dir)
+		writeChromeImportTestFile(t, root, dir+"/Secure Preferences", `{"unknown":"preserved"}`)
+	}
+	count, err := app.BrowserLocalChromeClone([]string{"Profile 1", "Default"}, false)
+	if err != nil || count != 2 || len(app.browserMgr.Profiles) != 2 {
+		t.Fatalf("split clone: %d, %v", count, err)
+	}
+	for _, p := range app.browserMgr.Profiles {
+		dir := map[string]string{"工作": "Profile 1", "个人": "Default"}[p.ProfileName]
+		dst := app.browserMgr.ResolveUserDataDir(p)
+		for _, rel := range []string{"Sessions/Tabs_1", "Preferences", "Secure Preferences", "Bookmarks"} {
+			want, err := os.ReadFile(filepath.Join(root, dir, rel))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(dst, "Default", rel))
+			if err != nil || string(got) != string(want) {
+				t.Errorf("wrong profile data: %s: %v", rel, err)
+			}
+		}
+		entries, err := os.ReadDir(dst)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "Default" {
+			t.Errorf("unexpected siblings: %v %v", entries, err)
+		}
+	}
+}
+
+func TestLocalChromeCloneChecksScopeAndSource(t *testing.T) {
+	app, root := localChromeFixture(t)
+	for _, whole := range []bool{true, false} {
+		for _, dirs := range [][]string{nil, {"Default", "Default"}, {"Default", "../Profile 1"}, {"Guest Profile"}} {
+			if _, err := app.BrowserLocalChromeClone(dirs, whole); err == nil {
+				t.Errorf("accepted %q", dirs)
+			}
+		}
+	}
+	if _, err := app.BrowserLocalChromeClone([]string{"Profile 1"}, true); err == nil {
+		t.Fatal("silently included unselected users")
+	}
+	writeChromeImportTestFile(t, root, "lockfile", "in use")
+	if _, err := app.BrowserLocalChromeClone([]string{"Default", "Profile 1"}, true); err == nil {
+		t.Fatal("cloned a locked directory")
+	}
+	if len(app.browserMgr.Profiles) != 0 {
+		t.Fatal("registered failed clones")
+	}
+}

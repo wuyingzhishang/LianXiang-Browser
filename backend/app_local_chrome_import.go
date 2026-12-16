@@ -138,22 +138,17 @@ func checkLocalChromeClosed(root string) error {
 	return nil
 }
 
-func (a *App) BrowserLocalChromeImport(directories, categories []string) (int, error) {
-	a.maintenanceMu.Lock()
-	defer a.maintenanceMu.Unlock()
-	root, err := localChromeRoot()
-	if err != nil {
-		return 0, err
-	}
-	return a.importLocalChrome(root, directories, categories)
-}
+type localChromeMode int
 
-func (a *App) importLocalChrome(root string, directories, categories []string) (int, error) {
-	if a.browserMgr == nil || a.config == nil {
-		return 0, fmt.Errorf("浏览器管理器未初始化")
-	}
-	if len(directories) == 0 || len(categories) == 0 {
-		return 0, fmt.Errorf("请选择用户配置和迁移内容")
+const (
+	chromeSelective localChromeMode = iota
+	chromeCloneProfiles
+	chromeCloneRoot
+)
+
+func (a *App) BrowserLocalChromeImport(directories, categories []string) (int, error) {
+	if len(categories) == 0 {
+		return 0, fmt.Errorf("请选择迁移内容")
 	}
 	selected := map[string]bool{}
 	for _, key := range categories {
@@ -164,12 +159,41 @@ func (a *App) importLocalChrome(root string, directories, categories []string) (
 			return 0, fmt.Errorf("不支持的迁移内容：%s", key)
 		}
 	}
+	return a.runLocalChromeImport(directories, chromeSelective, selected)
+}
+
+// Cloning is a separate explicit command. An empty category selection must
+// never silently widen a selective import into a full copy.
+func (a *App) BrowserLocalChromeClone(directories []string, whole bool) (int, error) {
+	mode := chromeCloneProfiles
+	if whole {
+		mode = chromeCloneRoot
+	}
+	return a.runLocalChromeImport(directories, mode, nil)
+}
+
+func (a *App) runLocalChromeImport(directories []string, mode localChromeMode, selected map[string]bool) (int, error) {
+	a.maintenanceMu.Lock()
+	defer a.maintenanceMu.Unlock()
+	if a.browserMgr == nil || a.config == nil {
+		return 0, fmt.Errorf("浏览器管理器未初始化")
+	}
+	if len(directories) == 0 {
+		return 0, fmt.Errorf("请选择用户配置")
+	}
+	root, err := localChromeRoot()
+	if err != nil {
+		return 0, err
+	}
 	if err := checkLocalChromeClosed(root); err != nil {
 		return 0, err
 	}
 	available, err := scanLocalChrome(root, false)
 	if err != nil {
 		return 0, err
+	}
+	if mode == chromeCloneRoot && len(directories) != len(available) {
+		return 0, fmt.Errorf("整体克隆需要包含所有用户配置，请重新扫描")
 	}
 	byDir := map[string]LocalChromeProfile{}
 	for _, item := range available {
@@ -182,7 +206,14 @@ func (a *App) importLocalChrome(root string, directories, categories []string) (
 			return 0, fmt.Errorf("Chrome 用户配置已变更或重复，请重新扫描")
 		}
 		delete(byDir, dir)
-		profile, err := a.newChromeImportProfile(item.Name)
+		if mode == chromeCloneRoot && len(profiles) != 0 {
+			continue
+		}
+		name := item.Name
+		if mode == chromeCloneRoot {
+			name = "本机 Chrome（完整克隆）"
+		}
+		profile, err := a.newChromeImportProfile(name)
 		if err != nil {
 			return 0, err
 		}
@@ -193,12 +224,6 @@ func (a *App) importLocalChrome(root string, directories, categories []string) (
 		if err := checkLocalChromeClosed(root); err != nil {
 			return err
 		}
-		src := filepath.Join(root, directories[i])
-		// The instance launcher, bookmark and extension managers all use Default.
-		dst := filepath.Join(stage, "Default")
-		if err := os.Mkdir(dst, 0o700); err != nil {
-			return err
-		}
 		var last time.Time
 		emit := func() {
 			a.emitRuntimeEvent("chrome-local:progress", map[string]any{"index": i + 1, "name": profiles[i].ProfileName, "files": files})
@@ -206,27 +231,28 @@ func (a *App) importLocalChrome(root string, directories, categories []string) (
 		}
 		emit()
 		before := files
-		err := walkLocalChrome(src, selected, func(rel string, _ fs.DirEntry) error {
-			source, target := filepath.Join(src, rel), filepath.Join(dst, rel)
-			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-				return err
-			}
-			if rel == "Preferences" || rel == "Secure Preferences" {
-				copied, err := copyLocalChromePreferences(source, target, selected)
-				if err != nil || !copied {
-					return err
-				}
-			} else if err := backupCopyFile(source, target); err != nil {
-				return err
-			}
+		onFile := func() {
 			files++
 			if time.Since(last) >= 150*time.Millisecond {
 				emit()
 			}
-			return nil
-		})
-		if err != nil {
-			return err
+		}
+		src, dst := filepath.Join(root, directories[i]), filepath.Join(stage, "Default")
+		switch mode {
+		case chromeSelective:
+			if err := copyLocalChromeSelection(src, dst, selected, onFile); err != nil {
+				return err
+			}
+		case chromeCloneRoot:
+			if _, err := copyChromeUserDataDir(root, stage, onFile); err != nil {
+				return err
+			}
+		case chromeCloneProfiles:
+			// Map each selected profile to Default. Never share another user's
+			// directory, global profile list or last-used profile in split mode.
+			if _, err := copyChromeUserDataDir(src, dst, onFile); err != nil {
+				return err
+			}
 		}
 		if files == before {
 			return fmt.Errorf("没有找到所选内容，请更改选择后重试")
@@ -238,6 +264,28 @@ func (a *App) importLocalChrome(root string, directories, categories []string) (
 		return 0, err
 	}
 	return len(profiles), nil
+}
+
+func copyLocalChromeSelection(src, dst string, selected map[string]bool, onFile func()) error {
+	if err := os.Mkdir(dst, 0o700); err != nil {
+		return err
+	}
+	return walkLocalChrome(src, selected, func(rel string, _ fs.DirEntry) error {
+		source, target := filepath.Join(src, rel), filepath.Join(dst, rel)
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return err
+		}
+		if rel == "Preferences" || rel == "Secure Preferences" {
+			copied, err := copyLocalChromePreferences(source, target, selected)
+			if err != nil || !copied {
+				return err
+			}
+		} else if err := backupCopyFile(source, target); err != nil {
+			return err
+		}
+		onFile()
+		return nil
+	})
 }
 
 // Allow only known profile data. In particular, never copy the global Local

@@ -398,6 +398,10 @@ export function BrowserInstanceStop(arg1) {
   return window['go']['main']['App']['BrowserInstanceStop'](arg1);
 }
 
+export function BrowserLocalChromeClone(arg1, arg2) {
+  return window['go']['main']['App']['BrowserLocalChromeClone'](arg1, arg2);
+}
+
 export function BrowserLocalChromeImport(arg1, arg2) {
   return window['go']['main']['App']['BrowserLocalChromeImport'](arg1, arg2);
 }

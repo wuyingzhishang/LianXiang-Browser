@@ -209,6 +209,8 @@ export function BrowserInstanceStatus(arg1:string):Promise<browser.Profile>;
 
 export function BrowserInstanceStop(arg1:string):Promise<browser.Profile>;
 
+export function BrowserLocalChromeClone(arg1:Array<string>,arg2:boolean):Promise<number>;
+
 export function BrowserLocalChromeImport(arg1:Array<string>,arg2:Array<string>):Promise<number>;
 
 export function BrowserLocalChromeScan():Promise<Array<backend.LocalChromeProfile>>;

@@ -37,7 +37,7 @@ export function BrowserImportModal({
   }
 
   const sources = [
-    { icon: Chrome, name: '从本机 Chrome 导入', hint: '自动查找日常使用的用户配置，每个配置生成一个独立实例。', action: () => setStep('local') },
+    { icon: Chrome, name: '从本机 Chrome 导入', hint: '自动查找本机用户配置，选择性迁移或完整克隆。', action: () => setStep('local') },
     { icon: FolderInput, name: 'Chrome 多开目录', hint: '手动选择整个用户数据目录，复制为一个实例。', action: () => setStep('directory') },
     { icon: PackageOpen, name: '链享实例包', hint: '选择从链享浏览器导出的 ZIP 文件。', action: onImportPackage },
   ]
