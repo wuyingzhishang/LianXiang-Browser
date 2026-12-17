@@ -1,84 +1,108 @@
 # 链享浏览器
 
-在 Windows 上把工作、个人等不同用途的 Chrome 环境分开管理。每个实例使用独立的用户数据目录，可以分别设置内核、代理、启动参数、书签和扩展。
+在 Windows 上分别管理工作、个人和测试用的 Chrome 环境。每个实例都有独立的用户数据目录，可以单独选择内核、代理、启动参数和扩展，也可以共用一组常用书签。
 
-**[下载 v1.9.9 · Windows x64](https://github.com/wuyingzhishang/LianXiang-Browser/releases/tag/v1.9.9)**　[本次补丁说明](RELEASE-NOTES-v1.9.9.md)　[更新日志](CHANGELOG.md)　[备份与同步](docs/desktop-secure-sync.md)
+**[下载 v1.9.10 · Windows x64](https://github.com/wuyingzhishang/LianXiang-Browser/releases/tag/v1.9.10)**　[发布简介](RELEASE-NOTES-v1.9.10.md)　[更新日志](CHANGELOG.md)　[备份与同步](docs/desktop-secure-sync.md)
+
+本版修复了两个常见的书签问题。选择性迁移能带上 Chrome 的账号书签和加密书签文件，使用加密书签的实例重启后也能按设置补齐或移除默认书签。
 
 ## 下载与升级
 
-| 使用场景 | 选择文件 | 操作 |
+| 你的情况 | 下载文件 | 使用方法 |
 | --- | --- | --- |
-| 首次安装，或升级已有安装版 | [Windows 安装包](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.9/LianXiangBrowser-Setup-1.9.9.exe) | 退出旧版后运行安装程序。升级时沿用原安装目录。 |
-| 免安装，在独立目录使用 | [便携 ZIP](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.9/LianXiangBrowser-1.9.9-windows-amd64-portable.zip) | 完整解压到可写目录，再运行 `lianxiang-browser.exe`。 |
-| 已有完整便携目录，只更换程序 | [独立主程序 EXE](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.9/LianXiangBrowser-1.9.9-windows-amd64.exe) | 退出旧版，将下载文件重命名为 `lianxiang-browser.exe`，仅替换同名文件。 |
+| 第一次使用，或已安装旧版 | [安装包 EXE](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.10/LianXiangBrowser-Setup-1.9.10.exe) | 运行安装程序。升级时选择原安装目录。 |
+| 希望解压即用 | [便携包 ZIP](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.10/LianXiangBrowser-1.9.10-windows-amd64-portable.zip) | 完整解压到可写目录，再启动 `lianxiang-browser.exe`。 |
+| 已有完整便携目录，只更新程序 | [独立主程序 EXE](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.10/LianXiangBrowser-1.9.10-windows-amd64.exe) | 将下载文件改名为 `lianxiang-browser.exe`，只替换原目录中的同名文件。 |
 
-**升级前先备份，不要用新包里的 `config.yaml` 覆盖个人配置。** 已安装 v1.9.8 的用户也可以在 **系统设置 → 软件更新** 检查更新。
+**升级前请先备份。** v1.9.8 及以上版本可在 **系统设置 → 软件更新** 检查更新。手动升级前请关闭实例并完全退出链享，保留原有的 `config.yaml` 和数据目录。
 
-桌面界面需要 Microsoft Edge WebView2 Runtime。安装包和便携包提供默认配置、Xray 和 sing-box；独立 EXE 只含主程序。三个下载项均不含 Chrome 内核，首次使用请先在 **内核管理** 下载或导入兼容内核，设为默认。
-
-## 从日常使用的 Chrome 迁移
-
-完全退出 Google Chrome，包括后台进程。打开 **实例列表 → 导入实例 → 从本机 Chrome 导入**。无需提前创建多开目录，也不用手动寻找 Chrome 数据路径。
-
-以本机有「个人」「工作」两个 Chrome 用户为例：
-
-| 想要的结果 | 迁移方式 | 会复制什么 |
-| --- | --- | --- |
-| 只带走工作书签和历史记录 | **选择性迁移**（默认） | 勾选「工作」和需要的类别。也可选常用设置、扩展及其数据、网站本地存储。不复制密码库和 Cookie 数据库。 |
-| 个人、工作各有一个独立实例 | **完整克隆 → 分别克隆** | 每个选中的用户目录复制为新实例的 `Default`，保留配置文件、扩展和会话文件，不带其他用户或全局设置。 |
-| 仍在同一个浏览器中切换用户 | **完整克隆 → 整体克隆** | 整个用户数据目录复制为一个实例，保留原目录结构、所有用户配置和 `Local State`。 |
-
-![完整克隆可分别创建实例，也可把所有用户保留在一个实例中](images/readme/004完整克隆.png)
+桌面界面需要 Microsoft Edge WebView2 Runtime。安装包和便携包自带默认配置、Xray 和 sing-box。三个下载项均不含 Chrome 内核。
 
 <details>
-<summary>查看选择性迁移界面</summary>
+<summary>用 PowerShell 校验下载文件</summary>
 
-![勾选用户、书签、历史记录、扩展和网站存储](images/readme/005本机Chrome导入.png)
-
-</details>
-
-- **原数据不变。** 每次导入都新建实例，不覆盖上一次的副本。导入期间不要重新打开 Chrome。若导入失败，本批次新建的实例会回滚。
-- **新实例默认直连。** 如果需要代理，请先配置，再启动实例。
-- **文件复制不代表登录状态可用。** 完整克隆跳过常见缓存、锁、临时文件和链接，不复制目录外的下载文件。副本可能包含密码库、Cookie 等敏感文件，链享不会在克隆时解密。网站可能要求重新登录，部分扩展可能需要重新启用或安装。
-
-如果你使用自定义 `--user-data-dir`，选 **Chrome 多开目录**。如果手上是链享导出的实例 ZIP，选 **链享实例包**。整包 `.lxbak` 请在 **备份与同步** 中恢复。
-
-## 创建和管理实例
-
-1. 在 **实例列表** 新建配置，输入名称并选择内核。要使用代理，先到 **代理池** 添加并测试节点；不使用代理则明确选择「直连」。
-2. 保存并启动。用 `Ctrl + K` 按名称、标签或快捷码查找实例。批量启动遵循当前列表顺序。
-3. 在 **默认书签** 和 **插件包管理** 分配各实例使用的书签与扩展。需要释放空间时，在 **系统设置 → 实例存储** 扫描并清理已停止实例的缓存。
-
-![实例列表、筛选与批量操作](images/readme/001首页.png)
-
-<details>
-<summary>代理池和书签分组</summary>
-
-代理可选 Xray + sing-box 组合栈或独立 Mihomo 栈。测速、预热、下载和实例启动使用当前连接栈，不会自动跨栈切换。详见[连接栈说明](docs/proxy-connector-stacks.md)。
-
-![代理池](images/readme/002代理池.png)
-![书签分组](images/readme/003书签分组.png)
-
-</details>
-
-## 备份、换机和同步
-
-- **迁移到另一台电脑**：关闭实例，在 **备份与同步 → 加密备份与恢复** 创建 `.lxbak`，保存到本地、OpenList/WebDAV 或 S3。将恢复密钥和备份文件分开保管。在目标电脑上核对摘要，再确认恢复。恢复会合并数据，不是磁盘镜像回滚。
-- **只同步实例信息**：使用云端或局域网同步名称、标签和关键词。按实例 ID 匹配，可预览差异并处理冲突。同步不传输浏览器目录、登录状态或代理凭据，不能代替备份。
-- **定时备份**：在 OpenList 定时任务中单独开启整包加密。普通 ZIP 不会自动加密。详见[密码、恢复密钥和同步限制](docs/desktop-secure-sync.md)。
-
-## 校验下载文件
-
-在下载目录打开 PowerShell，计算文件的 SHA-256，与同一发行页的 [SHA256SUMS.txt](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.9/SHA256SUMS.txt) 按文件名逐行对照。结果不一致时不要运行。
+将 [SHA256SUMS.txt](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.10/SHA256SUMS.txt) 和下载的程序包放在同一目录。打开该目录的 PowerShell 窗口，运行以下命令。可以只下载其中一个包。
 
 ```powershell
-Get-FileHash .\LianXiangBrowser*1.9.9* -Algorithm SHA256 | Format-List Path, Hash
+$checked = 0
+foreach ($line in Get-Content -LiteralPath .\SHA256SUMS.txt) {
+    if ($line -notmatch '^([0-9a-f]{64})  (LianXiangBrowser-[\w.-]+)$') { throw "清单格式有误" }
+    $expected, $file = $Matches[1], $Matches[2]
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
+            throw "校验失败，请勿运行 $file"
+        }
+        $checked++
+        Write-Output "校验通过 $file"
+    }
+}
+if (!$checked) { throw "未找到与清单同名的文件，请在改名前校验" }
 ```
 
-应用内更新使用签名清单 `latest.json`，校验签名、文件大小和 SHA-256 后才允许安装，无需手动导入清单。更新前的本机恢复点只包含数据库和配置，不含浏览器用户目录。
+校验失败时，请重新下载同一发行页的清单和程序包。应用内更新会自动验证 `latest.json` 的签名、文件大小和 SHA-256，无需手动下载清单。
+
+</details>
+
+## 启动第一个实例
+
+1. 打开 **内核管理**，下载或导入兼容的 Chrome 内核，设为默认。
+2. 在 **实例列表** 新建实例，填写名称，选择内核。已有 Chrome 数据时，也可以直接[从本机导入](#从本机-chrome-迁移)。
+3. 选择直连或绑定代理。导入的实例默认直连，需要代理时先在 **代理池** 添加、测试节点并绑定到实例，再启动。
+4. 用 `Ctrl + K` 按名称、标签或快捷码查找实例。批量启动时，实例按当前列表顺序打开。
+
+![实例列表与批量操作](images/readme/001首页.png)
+
+## 从本机 Chrome 迁移
+
+完全退出 Chrome，包括后台进程。打开 **实例列表 → 导入实例 → 从本机 Chrome 导入**，按需要选择迁移方式。
+
+| 想保留的内容 | 迁移方式 | 导入结果 |
+| --- | --- | --- |
+| 只带走书签、历史记录等指定内容 | 选择性迁移 | 勾选用户和数据类别，每位用户生成一个新实例。跳过密码库和 Cookie 数据库。 |
+| 把工作和个人用户分开使用 | 完整克隆 → 分别克隆 | 每个选中的用户单独成为一个实例，保留各自的配置、扩展和会话文件。 |
+| 继续在同一个浏览器里切换用户 | 完整克隆 → 整体克隆 | 所有用户目录和全局设置一起复制到一个新实例。 |
+
+导入会新建实例，原 Chrome 目录保持不变。复制期间请保持 Chrome 关闭。完整克隆会跳过常见缓存、锁和链接，副本可能含有敏感文件。链享不会解密密码或 Cookie，部分网站可能要求重新登录。
+
+<details>
+<summary>查看迁移界面和其他导入入口</summary>
+
+![按用户和类别选择迁移内容](images/readme/005本机Chrome导入.png)
+![分别克隆与整体克隆](images/readme/004完整克隆.png)
+
+已有自定义 `--user-data-dir` 目录时，选择 **Chrome 多开目录**。链享导出的实例 ZIP 使用 **链享实例包** 导入，整包备份 `.lxbak` 则在 **备份与同步** 里恢复。
+
+</details>
+
+## 管理默认书签
+
+在 **默认书签** 中添加常用网址，用 `工作/文档` 这样的分组名建立多级目录。每条书签都可以全局停用，也可以只对指定实例停用。保存后重启对应实例，或先停止实例再点 **手动同步**。
+
+如果 Chrome 优先读取加密书签，链享会在实例启动后打开临时后台书签管理页，核对完成后关闭。已有网址会跳过。停用时会按书签栏下的**分组路径、标题和网址**匹配，三项完全相同的个人书签也可能被匹配，请提前改名或移到其他分组。
+
+![默认书签与分组](images/readme/003书签分组.png)
+
+## 代理、备份与换机
+
+- **代理选择**　Xray 与 sing-box 组成一套连接栈，Mihomo 独立运行。实例启动、测速、预热和下载都使用选定的连接栈。详见[协议与连接栈](docs/proxy-connector-stacks.md)。
+- **备份或换机**　关闭实例，在 **备份与同步 → 加密备份与恢复** 创建 `.lxbak`，保存到本地、OpenList/WebDAV 或 S3。恢复密钥请分开保管。恢复前先核对摘要，恢复会合并数据。
+- **多端同步**　通过云端或局域网同步实例名称、标签和关键词。同步不传输浏览器目录、登录状态或代理凭据。换机前请另做[完整备份](docs/desktop-secure-sync.md)。
+
+<details>
+<summary>查看代理池</summary>
+
+![代理池与节点管理](images/readme/002代理池.png)
+
+</details>
 
 ## 开发与许可
 
-项目使用 Go、Wails、React 和 WebView2。运行 `bat\dev.bat` 启动开发环境，运行 `./bat/publish.ps1 -Target WINDOWS -WindowsFormat BOTH` 构建 Windows 发布包。[构建环境](bat/README.md) · [发布流程](docs/release-windows.md) · [发布检查清单](docs/build-and-release-checklist.md)
+使用 Go、Wails、React 和 WebView2。按[本地构建说明](bat/README.md)准备工具链，运行 `bat\dev.bat` 启动开发环境。在仓库根目录运行以下命令生成 Windows 安装包、便携包、主程序及校验清单。
 
-源代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，限非商业用途。第三方运行时与内核遵循各自许可证。感谢 [Ant-Browser](https://github.com/black-ant/Ant-Browser)、[fingerprint-chromium](https://github.com/adryfish/fingerprint-chromium)、Wails、Xray 和 sing-box 社区。
+```powershell
+./bat/publish.ps1 -Target WINDOWS -WindowsFormat BOTH
+```
+
+[Windows 发布流程](docs/release-windows.md) · [发布检查清单](docs/build-and-release-checklist.md)
+
+源代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，限非商业用途。第三方内核和运行时遵循各自许可证。感谢 [Ant-Browser](https://github.com/black-ant/Ant-Browser)、[fingerprint-chromium](https://github.com/adryfish/fingerprint-chromium)、Wails、Xray 和 sing-box 社区。

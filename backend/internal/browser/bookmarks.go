@@ -36,10 +36,18 @@ func SyncDefaultBookmarks(userDataDir string, managedBookmarks, enabledBookmarks
 
 	bookmarksPath := filepath.Join(profileDir, "Bookmarks")
 
-	// 尝试读取已有书签文件
+	// 导入的书签暂时不可读或不完整时，不能用空树覆盖用户的原文件。
 	var root map[string]interface{}
-	if data, err := os.ReadFile(bookmarksPath); err == nil {
-		_ = json.Unmarshal(data, &root)
+	data, err := os.ReadFile(bookmarksPath)
+	if err == nil {
+		if err := json.Unmarshal(data, &root); err != nil {
+			return fmt.Errorf("解析书签失败: %w", err)
+		}
+		if _, ok := root["roots"].(map[string]interface{}); !ok {
+			return fmt.Errorf("书签文件缺少有效的根节点")
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("读取书签失败: %w", err)
 	}
 
 	now := toChromiumTime(time.Now())

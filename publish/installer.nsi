@@ -1,5 +1,5 @@
 ﻿; 链享浏览器 NSIS Installer Script
-; Usage: makensis /DVERSION=1.9.9 /DSTAGINGDIR=C:\path\to\staging installer.nsi
+; Usage: makensis /DVERSION=1.9.10 /DSTAGINGDIR=C:\path\to\staging installer.nsi
 
 Unicode True
 !ifdef BESTCOMPRESSION
@@ -9,7 +9,7 @@ Unicode True
 !endif
 
 !ifndef VERSION
-  !define VERSION "1.9.9"
+  !define VERSION "1.9.10"
 !endif
 
 !ifndef OUTPUTDIR

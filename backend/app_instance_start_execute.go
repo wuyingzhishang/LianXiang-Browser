@@ -1,8 +1,8 @@
 package backend
 
 import (
-	"lianxiang-browser/backend/internal/logger"
 	"fmt"
+	"lianxiang-browser/backend/internal/logger"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -90,19 +90,14 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 			// Chrome 137+ 已移除 --load-extension，插件只能靠 CDP 的
 			// Extensions.loadUnpacked 补加载；旧内核走这一支会直接跳过。
 			if extensionWarning := a.ensureProfileExtensionsLoaded(input.ProfileID, stableDebugPort, plan.extensionPaths); extensionWarning != "" {
-				a.browserMgr.Mutex.Lock()
-				if current, ok := a.browserMgr.Profiles[input.ProfileID]; ok && current != nil {
-					current.RuntimeWarning = joinBrowserStartWarnings(current.RuntimeWarning, extensionWarning)
-					profile.RuntimeWarning = current.RuntimeWarning
-				}
-				a.browserMgr.Mutex.Unlock()
+				// startBrowserInstanceWithInput 已持有管理器锁，不能在书签核对前重复加锁。
+				profile.RuntimeWarning = joinBrowserStartWarnings(profile.RuntimeWarning, extensionWarning)
 				log.Warn("实例已启动，但插件加载不完整",
 					logger.F("profile_id", input.ProfileID),
 					logger.F("debug_port", stableDebugPort),
 					logger.F("warning", extensionWarning),
 				)
 			}
-
 			log.Info("实例启动",
 				logger.F("profile_id", input.ProfileID),
 				logger.F("debug_port", stableDebugPort),
@@ -114,6 +109,7 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 				logger.F("args", strings.Join(plan.args, " ")),
 			)
 			a.emitBrowserInstanceStarted(profile, false)
+			a.checkBrowserBookmarksAsync(input.ProfileID, stableDebugPort, monitor, plan.bookmarkCheck)
 
 			cleanup := memoryLimitCleanup
 			memoryLimitCleanup = nil
@@ -186,7 +182,7 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 			}()
 			a.waitBrowserProcess(input.ProfileID, monitor)
 		}()
-		go a.waitBrowserDebugReadyAsync(input.ProfileID, plan.assignedDebugPort, browserAsyncDebugAttachTimeout, monitor)
+		go a.waitBrowserDebugReadyAsync(input.ProfileID, plan.assignedDebugPort, browserAsyncDebugAttachTimeout, monitor, plan.bookmarkCheck)
 	}
 
 	if pendingAttach {

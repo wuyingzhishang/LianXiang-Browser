@@ -198,6 +198,12 @@ func (a *App) saveChromeImports(sourceDir string, profiles []*browser.Profile, c
 	return nil
 }
 
+// 扫描本机 Chrome 和校验自定义目录时，识别相同的配置及书签文件。
+var chromeProfileMarkers = []string{
+	"Preferences", "History", "Bookmarks", "AccountBookmarks",
+	"EncryptedBookmarks", "EncryptedAccountBookmarks", "EncryptedBookmarks2", "EncryptedAccountBookmarks2",
+}
+
 func validateChromeUserDataDir(sourceDir string) (string, error) {
 	sourceDir = strings.TrimSpace(sourceDir)
 	if sourceDir == "" {
@@ -230,7 +236,7 @@ func validateChromeUserDataDir(sourceDir string) (string, error) {
 			continue
 		}
 		profileDir := filepath.Join(absDir, entry.Name())
-		for _, marker := range []string{"Preferences", "History", "Bookmarks"} {
+		for _, marker := range chromeProfileMarkers {
 			if markerInfo, markerErr := os.Stat(filepath.Join(profileDir, marker)); markerErr == nil && !markerInfo.IsDir() {
 				return absDir, nil
 			}

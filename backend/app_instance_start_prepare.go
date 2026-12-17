@@ -36,6 +36,7 @@ type browserStartPlan struct {
 	releaseProxyBridge   bool
 	extensionPaths       []string
 	extensionWarning     string
+	bookmarkCheck        *bookmarkRuntimeCheck
 	assignedDebugPort    int
 	startReadyTimeout    time.Duration
 	startStableWindow    time.Duration
@@ -134,7 +135,7 @@ func (a *App) resolveBrowserStartProfile(input browserStartInput) (*BrowserProfi
 
 func (a *App) prepareBrowserStartPlan(input browserStartInput, profile *BrowserProfile) (*browserStartPlan, error) {
 	bookmarks := a.BookmarkList()
-	sanitizedProfileLaunchArgs, sanitizedExtraLaunchArgs, fingerprintLaunchArgs, chromeBinaryPath, userDataDir, err := a.prepareBrowserLaunchContext(input, profile, bookmarks)
+	sanitizedProfileLaunchArgs, sanitizedExtraLaunchArgs, fingerprintLaunchArgs, chromeBinaryPath, userDataDir, err := a.prepareBrowserLaunchContext(input, profile)
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +193,7 @@ func (a *App) prepareBrowserStartPlan(input browserStartInput, profile *BrowserP
 		releaseProxyBridge:   releaseProxyBridge,
 		extensionPaths:       extensionPaths,
 		extensionWarning:     extensionWarning,
+		bookmarkCheck:        a.prepareLaunchBookmarks(profile, userDataDir, fingerprintExpectedArgs, bookmarks),
 		assignedDebugPort:    assignedDebugPort,
 		startReadyTimeout:    startReadyTimeout,
 		startStableWindow:    startStableWindow,
@@ -233,7 +235,7 @@ func (a *App) fingerprintCheckExpectedArgsForRunningProfile(profile *BrowserProf
 	return a.fingerprintCheckExpectedArgsFromLockedProfile(profile)
 }
 
-func (a *App) prepareBrowserLaunchContext(input browserStartInput, profile *BrowserProfile, bookmarks []BrowserBookmark) ([]string, []string, []string, string, string, error) {
+func (a *App) prepareBrowserLaunchContext(input browserStartInput, profile *BrowserProfile) ([]string, []string, []string, string, string, error) {
 	log := logger.New("Browser")
 
 	sanitizedProfileLaunchArgs, managedProfileArgs := sanitizeManagedLaunchArgs(profile.LaunchArgs)
@@ -293,20 +295,6 @@ func (a *App) prepareBrowserLaunchContext(input browserStartInput, profile *Brow
 	}
 
 	fingerprintLaunchArgs := a.buildBrowserFingerprintCapabilityReport(input.ProfileID, profile.CoreId, profile.FingerprintArgs).LaunchArgs
-	fingerprintExpectedArgs := combineFingerprintExpectedArgs(fingerprintLaunchArgs, sanitizedProfileLaunchArgs, sanitizedExtraLaunchArgs)
-	runtimeBookmarks, fingerprintBookmarkURL, bookmarkErr := a.runtimeBookmarksForProfileExpectedArgsAndProfile(profile.ProfileId, fingerprintExpectedArgs, profile, bookmarks)
-	if bookmarkErr != nil {
-		log.Error("指纹检测书签生成失败", logger.F("profile_id", input.ProfileID), logger.F("error", bookmarkErr.Error()))
-		runtimeBookmarks = bookmarks
-	}
-	if fingerprintBookmarkURL != "" {
-		if _, err := browser.ReplaceBookmarkURL(userDataDir, fingerprintCheckBookmarkURL, fingerprintBookmarkURL); err != nil {
-			log.Warn("旧指纹检测书签更新失败", logger.F("profile_id", input.ProfileID), logger.F("error", err.Error()))
-		}
-	}
-	if err := browser.SyncDefaultBookmarks(userDataDir, runtimeBookmarks, bookmarksForProfile(runtimeBookmarks, profile.ProfileId)); err != nil {
-		log.Error("默认书签写入失败", logger.F("error", err.Error()))
-	}
 	if err := writeBrowserLanguagePreferences(userDataDir, fingerprintLaunchArgs); err != nil {
 		log.Error("浏览器语言偏好写入失败", logger.F("profile_id", input.ProfileID), logger.F("error", err.Error()))
 	}

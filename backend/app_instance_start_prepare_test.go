@@ -82,7 +82,7 @@ func TestPrepareBrowserLaunchContextRejectsRecoveredRuntimeForPortableSession(t 
 	}
 	t.Cleanup(func() { findBrowserUserDataProcesses = oldFind })
 
-	_, _, _, _, _, err := app.prepareBrowserLaunchContext(input, profile, nil)
+	_, _, _, _, _, err := app.prepareBrowserLaunchContext(input, profile)
 	if !errors.Is(err, errBrowserStartRejectedExistingRuntime) {
 		t.Fatalf("portable session launch error = %v, want existing-runtime rejection", err)
 	}

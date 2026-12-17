@@ -9,6 +9,20 @@
 - `publish.bat`：发布打包入口（Windows / Linux / 两者）
 - `recover-profiles.ps1`：从现有 `user_data_root` 目录补回丢失的实例配置
 
+## 本地构建环境
+
+本机工具链放在仓库的 `.local-tools` 目录（已被 Git 忽略）：
+
+- `.local-tools/go/bin/go.exe`：Go 1.24.13，用于兼容 Wails 2.12 的绑定生成工具。
+- `.local-tools/bin/wails.exe`：Wails CLI 2.12.0，与 `go.mod` 保持一致。
+- `.local-tools/nsis/makensis.exe`：NSIS 3.11，用于生成 Windows 安装包。
+- Node.js 使用系统已安装版本，本机为 26.13.1；前端依赖使用 `npm.cmd ci` 按锁文件安装。
+- Windows 需要 WebView2 Runtime；可将上述两个工具目录临时加入 `PATH` 后执行 `wails doctor` 检查。
+
+`build.bat`、`publish.bat`、`dev.bat` 和 `generate-bindings.bat` 会优先使用本地工具链。Windows 批处理文件使用 CRLF 换行，避免 `cmd.exe` 解析异常。
+
+重新编译可在仓库根目录执行 `bat\build.bat`；构建便携包可执行 `./bat/publish.ps1 -Target WINDOWS -WindowsFormat PORTABLE`，同时生成安装包和便携包可将 `PORTABLE` 换成 `BOTH`。Go 1.27.4 与当前 Wails 绑定生成依赖不兼容，会出现 `package ... without types`，请使用上述兼容工具链。
+
 ## 用法
 
 ### `dev.bat`
@@ -96,31 +110,16 @@ bat\build.bat
 
 ### `publish.bat`
 
-发布打包入口。每次发布先清理 `publish\output\` 和 `publish\staging\` 中的旧产物，再生成当前版本的 Windows EXE、NSIS 安装包、便携 ZIP，以及 SHA-256 校验文件。启动后会提示选择：
+直接运行 `bat\publish.bat` 可选择 Windows、Linux 或两个平台。脚本使用 `wails.json` 的 `productVersion`，可用 `-Version` 指定本次构建的版本号。
 
-- `W`：仅 Windows
-- `L`：仅 Linux（通过 Docker Desktop）
-- `B`：Windows + Linux
+在仓库根目录运行以下 PowerShell 命令，可跳过交互选择。
 
-```bat
-bat\publish.bat
+```powershell
+./bat/publish.ps1 -Target WINDOWS -WindowsFormat BOTH
+./bat/publish.ps1 -Target WINDOWS -WindowsFormat PORTABLE
+./bat/publish.ps1 -Target LINUX
+./bat/publish.ps1 -Target BOTH -WindowsFormat BOTH
 ```
-
-也支持无交互参数（适合脚本调用）：
-
-```bat
-bat\publish.bat W
-bat\publish.bat L
-bat\publish.bat B
-bat\publish.bat W -Version 1.9.3
-bat\publish.bat B -Version 1.9.3
-bat\publish.bat both -Version 1.9.3
-```
-
-说明：
-
-- `-Version 1.9.3` 会覆盖本次发布使用的版本号；发布其他版本时替换为目标版本。
-- Windows / Linux 包名、NSIS 安装包版本号，以及本次构建期间读取到的 `wails.json productVersion` 会统一使用该值。
 
 Windows 打包依赖 NSIS，默认查找顺序：
 
@@ -138,30 +137,9 @@ C:\Program Files (x86)\NSIS\makensis.exe
 C:\Program Files\NSIS\makensis.exe
 ```
 
-Windows 分支使用的项目路径：
+完整的 Windows 本地构建默认输出到 `publish\output\v<版本号>\`。该目录包含独立主程序、NSIS 安装包、便携 ZIP 和 `SHA256SUMS.txt`。单独打包与 GitHub Actions 默认输出到 `publish\output\`。脚本只清理本次创建的临时目录，保留已有的输出和本地数据。
 
-```text
-输入：
-- build\bin\lianxiang-browser.exe
-- publish\config.init.yaml
-- bin\xray.exe
-- bin\sing-box.exe
-
-临时目录：
-- publish\staging\
-
-输出：
-- publish\output\LianXiangBrowser-Setup-<version>.exe
-- publish\output\LianXiangBrowser-<version>-windows-amd64.exe
-- publish\output\LianXiangBrowser-<version>-windows-amd64-portable.zip
-- `publish\output\SHA256SUMS.txt`（上述三个文件的 SHA-256 汇总）
-```
-
-说明：
-
-- Windows 安装包包含应用本体、默认配置和代理运行时。
-- 如果 `chrome\` 根目录或其一级子目录中检测到有效的 Windows `chrome.exe`，会自动一起打进 EXE 安装包。
-- 如果未检测到 Windows 内核，安装包仍会保留 `chrome\README.md` 说明文件。
+安装包和便携包使用 `build\bin\lianxiang-browser.exe`、`publish\config.init.yaml`、`bin\xray.exe` 和 `bin\sing-box.exe`。若 `chrome\` 根目录或其一级子目录有可用的 Windows 内核，脚本会将其打包。发布前请核对内容和再分发许可。
 
 Linux 分支会通过 Docker Desktop 调用：
 
@@ -186,21 +164,7 @@ NO_PAUSE=1  -> 运行结束不 pause（适合 CI 或脚本调用）
 CI=1        -> 同样不 pause
 ```
 
-Windows 产物：
-
-```text
-publish\output\LianXiangBrowser-Setup-<version>.exe
-publish\output\LianXiangBrowser-<version>-windows-amd64.exe
-publish\output\LianXiangBrowser-<version>-windows-amd64-portable.zip
-publish\output\SHA256SUMS.txt
-```
-
-校验示例：
-
-```powershell
-Get-FileHash .\publish\output\LianXiangBrowser-<version>-windows-amd64.exe -Algorithm SHA256
-Get-Content .\publish\output\SHA256SUMS.txt
-```
+校验方法见 [README](../README.md#下载与升级)，发布前请核对 [Windows 发布检查清单](../docs/build-and-release-checklist.md)。
 
 ### `recover-profiles.ps1`
 

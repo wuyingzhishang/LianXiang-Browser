@@ -4,6 +4,7 @@ setlocal enabledelayedexpansion
 
 REM Change to repository root (parent directory of this script).
 cd /d "%~dp0.."
+set "PATH=%CD%\.local-tools\bin;%CD%\.local-tools\go\bin;%PATH%"
 
 set "NO_PAUSE=0"
 if /I "%~1"=="--no-pause" set "NO_PAUSE=1"

@@ -224,7 +224,7 @@ func (a *App) waitForBrowserDebugReadyForMonitor(profileId string, debugPort int
 	}
 }
 
-func (a *App) waitBrowserDebugReadyAsync(profileId string, debugPort int, timeout time.Duration, monitor *browserProcessMonitor) {
+func (a *App) waitBrowserDebugReadyAsync(profileId string, debugPort int, timeout time.Duration, monitor *browserProcessMonitor, check *bookmarkRuntimeCheck) {
 	snapshot, changed := a.waitForBrowserDebugReadyForMonitor(profileId, debugPort, timeout, monitor)
 	if snapshot == nil {
 		return
@@ -233,6 +233,13 @@ func (a *App) waitBrowserDebugReadyAsync(profileId string, debugPort int, timeou
 	if warningSnapshot, warningChanged := a.finalizeDeferredStartTargetsForMonitor(profileId, debugPort, monitor); warningSnapshot != nil {
 		snapshot = warningSnapshot
 		changed = changed || warningChanged
+	}
+	if !check.empty() && a.browserProcessMonitorIsCurrent(profileId, monitor) {
+		if warning := checkBrowserBookmarks(profileId, debugPort, check); warning != "" {
+			if updated, warningChanged := a.applyBookmarkCheckWarningForMonitor(profileId, debugPort, monitor, warning); updated != nil {
+				snapshot, changed = updated, changed || warningChanged
+			}
+		}
 	}
 	if !changed {
 		return

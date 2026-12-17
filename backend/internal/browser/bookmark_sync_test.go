@@ -9,6 +9,25 @@ import (
 	"time"
 )
 
+func TestSyncDefaultBookmarksPreservesIncompleteImport(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "Default"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "Default", "Bookmarks")
+	for _, raw := range []string{`{"roots":`, `null`, `{"unexpected":true}`} {
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := EnsureDefaultBookmarks(dir, []config.BrowserBookmark{{Name: "test", URL: "https://test.example/"}}); err == nil {
+			t.Fatal("expected an error reading incomplete bookmarks")
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != raw {
+			t.Fatalf("original bookmark file not preserved: %q, %v", data, err)
+		}
+	}
+}
+
 func TestEnsureDefaultBookmarksCreatesNestedFolders(t *testing.T) {
 	userDataDir := t.TempDir()
 	bookmarks := []config.BrowserBookmark{

@@ -113,30 +113,35 @@ func cdpBrowserCallResult(debugPort int, method string, params map[string]any) (
 	if wsURL == "" {
 		return nil, fmt.Errorf("未找到浏览器级 WebSocket 调试地址")
 	}
+	return cdpTargetCallResult(wsURL, method, params)
+}
 
+func cdpTargetCallResult(wsURL, method string, params map[string]any) (map[string]any, error) {
 	conn, err := cdpDialWebSocket(wsURL)
 	if err != nil {
-		return nil, fmt.Errorf("浏览器级 WebSocket 连接失败: %w", err)
+		return nil, fmt.Errorf("CDP WebSocket 连接失败: %w", err)
 	}
 	defer conn.Close()
-	conn.SetReadDeadline(time.Now().Add(cdpWebSocketReadTimeout))
+	deadline := time.Now().Add(cdpWebSocketReadTimeout)
+	conn.SetWriteDeadline(deadline)
+	conn.SetReadDeadline(deadline)
 
 	msg := cdpMessage{Id: 1, Method: method, Params: params}
 	if err := conn.WriteJSON(msg); err != nil {
-		return nil, fmt.Errorf("浏览器级 CDP 命令发送失败: %w", err)
+		return nil, fmt.Errorf("CDP 命令发送失败: %w", err)
 	}
 
 	// 同一连接上可能先收到事件通知（Id 为 0），跳过直到拿到本次请求的响应。
 	for {
 		var cdpResp cdpResponse
 		if err := conn.ReadJSON(&cdpResp); err != nil {
-			return nil, fmt.Errorf("浏览器级 CDP 响应读取失败: %w", err)
+			return nil, fmt.Errorf("CDP 响应读取失败: %w", err)
 		}
 		if cdpResp.Id != msg.Id {
 			continue
 		}
 		if cdpResp.Error != nil {
-			return nil, fmt.Errorf("浏览器级 CDP 错误: %s", cdpResp.Error.Message)
+			return nil, fmt.Errorf("CDP 错误: %s", cdpResp.Error.Message)
 		}
 		if cdpResp.Result == nil {
 			return map[string]any{}, nil

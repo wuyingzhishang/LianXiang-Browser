@@ -290,3 +290,77 @@ func TestLocalChromeCloneChecksScopeAndSource(t *testing.T) {
 		t.Fatal("registered failed clones")
 	}
 }
+
+func TestLocalChromeImportsEncryptedBookmarks(t *testing.T) {
+	app, root := localChromeFixture(t)
+	files := []string{
+		"AccountBookmarks", "AccountBookmarks.bak",
+		"EncryptedAccountBookmarks2", "EncryptedAccountBookmarks2.bak",
+		"EncryptedBookmarks2", "EncryptedBookmarks",
+	}
+	for _, file := range files {
+		writeChromeImportTestFile(t, root, "Profile 1/"+file, file)
+	}
+	count, err := app.BrowserLocalChromeImport([]string{"Profile 1"}, []string{"bookmarks"})
+	if err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	for _, p := range app.browserMgr.Profiles {
+		dst := filepath.Join(app.browserMgr.ResolveUserDataDir(p), "Default")
+		for _, file := range files {
+			if data, err := os.ReadFile(filepath.Join(dst, file)); err != nil || string(data) != file {
+				t.Errorf("%s: %q, %v", file, data, err)
+			}
+		}
+	}
+}
+
+func TestLocalChromeEncryptedBookmarksNeedBookmarksCategory(t *testing.T) {
+	app, root := localChromeFixture(t)
+	files := []string{
+		"AccountBookmarks", "AccountBookmarks.bak",
+		"EncryptedAccountBookmarks2", "EncryptedAccountBookmarks2.bak",
+		"EncryptedBookmarks2", "EncryptedBookmarks",
+	}
+	for _, file := range files {
+		writeChromeImportTestFile(t, root, "Profile 1/"+file, file)
+	}
+	writeChromeImportTestFile(t, root, "Profile 1/History", "h")
+	if _, err := app.BrowserLocalChromeImport([]string{"Profile 1"}, []string{"history"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range app.browserMgr.Profiles {
+		dst := filepath.Join(app.browserMgr.ResolveUserDataDir(p), "Default")
+		for _, file := range files {
+			if _, err := os.Stat(filepath.Join(dst, file)); !os.IsNotExist(err) {
+				t.Errorf("bookmark store copied without bookmarks selection: %s", file)
+			}
+		}
+	}
+}
+
+func TestLocalChromeScanAcceptsEncryptedBookmarkOnlyProfile(t *testing.T) {
+	app, root := localChromeFixture(t)
+	for _, marker := range []string{"EncryptedBookmarks", "EncryptedAccountBookmarks", "EncryptedBookmarks2", "EncryptedAccountBookmarks2"} {
+		t.Run(marker, func(t *testing.T) {
+			dir := t.TempDir()
+			writeChromeImportTestFile(t, dir, "Local State", "{}")
+			writeChromeImportTestFile(t, dir, "Default/"+marker, "enc")
+			if _, err := validateChromeUserDataDir(dir); err != nil {
+				t.Fatal(err)
+			}
+			writeChromeImportTestFile(t, root, "Profile 4/"+marker, "enc")
+			defer os.Remove(filepath.Join(root, "Profile 4", marker))
+			items, err := app.BrowserLocalChromeScan()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range items {
+				if item.Directory == "Profile 4" {
+					return
+				}
+			}
+			t.Fatalf("profile with only %s not scanned: %+v", marker, items)
+		})
+	}
+}

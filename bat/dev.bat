@@ -2,6 +2,7 @@
 setlocal EnableExtensions EnableDelayedExpansion
 
 cd /d "%~dp0.."
+set "PATH=%CD%\.local-tools\bin;%CD%\.local-tools\go\bin;%PATH%"
 set "EXIT_CODE=0"
 set "NO_PAUSE=0"
 set "SHOW_USAGE=0"

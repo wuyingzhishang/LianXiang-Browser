@@ -88,7 +88,7 @@ func scanLocalChrome(root string, measure bool) ([]LocalChromeProfile, error) {
 		}
 		path := filepath.Join(root, dir)
 		valid := false
-		for _, marker := range []string{"Preferences", "Bookmarks", "History"} {
+		for _, marker := range chromeProfileMarkers {
 			if info, err := os.Lstat(filepath.Join(path, marker)); err == nil && info.Mode().IsRegular() {
 				valid = true
 				break
@@ -302,7 +302,9 @@ func localChromeIncludes(name string, isDir bool, selected map[string]bool) bool
 		return false
 	}
 	switch name {
-	case "Bookmarks", "Bookmarks.bak", "AccountBookmarks", "AccountBookmarks.bak":
+	case "Bookmarks", "Bookmarks.bak", "AccountBookmarks", "AccountBookmarks.bak",
+		"EncryptedBookmarks", "EncryptedBookmarks.bak", "EncryptedBookmarks2", "EncryptedBookmarks2.bak",
+		"EncryptedAccountBookmarks", "EncryptedAccountBookmarks.bak", "EncryptedAccountBookmarks2", "EncryptedAccountBookmarks2.bak":
 		return has("bookmarks")
 	case "History", "History-wal", "History-shm", "History-journal", "Favicons", "Favicons-wal", "Favicons-shm", "Favicons-journal":
 		return has("history")
