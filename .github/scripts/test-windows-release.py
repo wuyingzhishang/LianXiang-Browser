@@ -2,6 +2,7 @@ import hashlib
 import json
 import importlib.util
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +38,10 @@ class ReleaseTests(unittest.TestCase):
     def test_same_commit_docs_and_product(self):
         self.assertEqual(release.plan(), "")
         Path("README.md").write_text("notes")
+        self.commit()
+        self.assertEqual(release.plan(), "")
+        Path(".github/scripts").mkdir(parents=True)
+        Path(".github/scripts/windows-release.py").write_text("# publishing fix")
         self.commit()
         self.assertEqual(release.plan(), "")
         Path("main.go").write_text("package main")
@@ -102,6 +107,50 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(manifest["assets"][0]["browser_download_url"],
                              "https://github.com/fixture/repo/releases/download/v1.9.5/" + installer.name)
             self.assertEqual(calls[-1], ("gh", "release", "edit", "v1.9.5", "--draft=false", "--latest"))
+
+    @patch.object(release.time, "sleep")
+    def test_failed_writes_are_confirmed_by_reading_the_same_release(self, sleep):
+        tag, sha = "v1.9.10", "abc123"
+        draft = {"tagName": tag, "targetCommitish": sha, "isDraft": True, "isPrerelease": False}
+        asset = {"name": "app.exe", "size": 12, "digest": "sha256:abc", "state": "uploaded"}
+        public = {"id": 42, "tag_name": tag, "target_commitish": sha, "draft": False,
+                  "prerelease": False, "assets": [asset]}
+        failure = subprocess.CalledProcessError(1, "gh release")
+        with patch.object(release, "run", side_effect=[
+                failure, failure, json.dumps(draft), failure, json.dumps(public),
+                f"{sha}\trefs/tags/{tag}"]) as run:
+            release.change_release(("create", tag, "--draft"), lambda: release.matching_draft(tag, sha))
+            release.change_release(("edit", tag, "--draft=false", "--latest"),
+                                   lambda: release.published_as_latest(
+                                       "fixture/repo", 42, tag, sha, {"app.exe": 12}, {"app.exe": "sha256:abc"}))
+            self.assertEqual([c.args[2] for c in run.call_args_list if c.args[:2] == ("gh", "release")],
+                             ["create", "view", "view", "edit"])
+            self.assertEqual(run.call_args_list[-2].args, ("gh", "api", "repos/fixture/repo/releases/latest"))
+            sleep.assert_called_once_with(2)
+
+    @patch.object(release.time, "sleep")
+    def test_ambiguous_write_without_confirmation_still_fails(self, sleep):
+        failure = subprocess.CalledProcessError(1, "gh release create")
+        wrong = '{"tagName":"v1.9.10","targetCommitish":"other","isDraft":true,"isPrerelease":false}'
+        with patch.object(release, "run", side_effect=[failure, wrong, "{}", "invalid", failure]) as run:
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                release.change_release(("create", "v1.9.10"), lambda: release.matching_draft("v1.9.10", "abc"))
+            self.assertIs(caught.exception, failure)
+            self.assertEqual(run.call_count, 5)
+            self.assertEqual(sleep.call_count, 3)
+
+    def test_public_release_must_match_draft_and_all_assets(self):
+        asset = {"name": "app.exe", "size": 12, "digest": "sha256:abc", "state": "uploaded"}
+        public = {"id": 42, "tag_name": "v1.9.10", "target_commitish": "abc", "draft": False,
+                  "prerelease": False, "assets": [asset]}
+        for change in ({"id": 43}, {"tag_name": "v1.9.9"}, {"target_commitish": "other"},
+                       {"draft": True}, {"prerelease": True}, {"assets": []}, {"assets": [asset, asset]},
+                       {"assets": [dict(asset, state="pending")]}, {"assets": [dict(asset, size=1)]},
+                       {"assets": [dict(asset, digest="wrong")]}, {}):
+            with self.subTest(change=change), patch.object(
+                    release, "run", side_effect=[json.dumps({**public, **change}), "wrong\trefs/tags/v1.9.10"]):
+                self.assertFalse(release.published_as_latest("fixture/repo", 42, "v1.9.10", "abc",
+                                                             {"app.exe": 12}, {"app.exe": "sha256:abc"}))
 
     def test_packages(self):
         root = Path("packages")

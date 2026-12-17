@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -123,6 +124,45 @@ def write_update_manifest(folder, tag, number):
     return path
 
 
+def change_release(args, confirmed):
+    """A failed GitHub response can follow a committed write. Retry only reads."""
+    try:
+        run("gh", "release", *args)
+    except subprocess.CalledProcessError:
+        for delay in (0, 2, 5, 10):
+            if delay:
+                time.sleep(delay)
+            try:
+                if confirmed():
+                    print(f"Confirmed {args[0]} of {args[1]} after a failed GitHub response")
+                    return
+            except (subprocess.CalledProcessError, json.JSONDecodeError):
+                continue
+        raise
+
+
+def matching_draft(tag, sha):
+    draft = json.loads(run("gh", "release", "view", tag, "--json",
+                           "tagName,targetCommitish,isDraft,isPrerelease"))
+    return (draft.get("tagName") == tag and draft.get("targetCommitish") == sha
+            and draft.get("isDraft") is True and draft.get("isPrerelease") is False)
+
+
+def published_as_latest(repo, release_id, tag, sha, sizes, hashes):
+    latest = json.loads(run("gh", "api", f"repos/{repo}/releases/latest"))
+    if (latest.get("id") != release_id or latest.get("tag_name") != tag
+            or latest.get("target_commitish") != sha or latest.get("draft") is not False
+            or latest.get("prerelease") is not False):
+        return False
+    assets = latest.get("assets", [])
+    uploaded = {a["name"]: (a["size"], a["digest"]) for a in assets if a.get("state") == "uploaded"}
+    expected = {name: (size, hashes[name]) for name, size in sizes.items()}
+    if len(assets) != len(expected) or uploaded != expected:
+        return False
+    ref = f"refs/tags/{tag}"
+    return run("git", "ls-remote", "--refs", "origin", ref).split() == [sha, ref]
+
+
 def publish():
     number = os.environ["VERSION"]
     version(number)
@@ -147,7 +187,8 @@ def publish():
     else:
         notes = next((p for p in (Path(f"docs/changelogs/{number}.md"), Path(f"docs/changelogs/v{number}.md"), Path(f"RELEASE-NOTES-v{number}.md")) if p.is_file()), None)
         notes_args = ["--notes-file", str(notes)] if notes else ["--generate-notes"]
-        run("gh", "release", "create", tag, "--draft", "--target", sha, "--title", tag, *notes_args)
+        change_release(("create", tag, "--draft", "--target", sha, "--title", tag, *notes_args),
+                       lambda: matching_draft(tag, sha))
     run("gh", "release", "upload", tag, *map(str, assets), "--clobber")
     remote = json.loads(run("gh", "release", "view", tag, "--json", "assets,isDraft"))
     sizes = {p.name: p.stat().st_size for p in assets}
@@ -161,7 +202,9 @@ def publish():
     uploaded_hashes = {a["name"]: a["digest"] for a in json.loads(run("gh", "api", endpoint))}
     if hashes != uploaded_hashes:
         raise ValueError("GitHub asset checksums do not match the local files")
-    run("gh", "release", "edit", tag, "--draft=false", "--latest")
+    change_release(("edit", tag, "--draft=false", "--latest"),
+                   lambda: published_as_latest(os.environ["GITHUB_REPOSITORY"], release_id,
+                                               tag, sha, sizes, hashes))
 
 
 if __name__ == "__main__":
