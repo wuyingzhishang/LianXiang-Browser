@@ -1,11 +1,11 @@
 package proxy
 
 import (
-	"lianxiang-browser/backend/internal/config"
-	"lianxiang-browser/backend/internal/logger"
 	"context"
 	"errors"
 	"fmt"
+	"lianxiang-browser/backend/internal/config"
+	"lianxiang-browser/backend/internal/logger"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,16 +52,9 @@ func (m *XrayManager) ensureBridgeContext(ctx context.Context, proxyConfig strin
 			log.Error("链式节点解析失败", logger.F("error", err))
 			return "", "", err
 		}
-		outbounds = []interface{}{
-			chainSocks5Outbound(chainCfg.First, "first-hop", ""),
-			chainSocks5Outbound(chainCfg.Second, "second-hop", "first-hop"),
-		}
-		routes = []interface{}{
-			map[string]interface{}{
-				"type":        "field",
-				"inboundTag":  []string{"socks-in"},
-				"outboundTag": "second-hop",
-			},
+		outbounds, routes, err = chainCfg.xrayChain()
+		if err != nil {
+			return "", "", err
 		}
 		preferredPort = chainCfg.LocalPort
 	} else {
@@ -318,7 +311,8 @@ func chainSocks5Outbound(hop chainSocks5Hop, tag string, nextTag string) map[str
 	}
 	if strings.TrimSpace(nextTag) != "" {
 		outbound["proxySettings"] = map[string]interface{}{
-			"tag": strings.TrimSpace(nextTag),
+			"tag":            strings.TrimSpace(nextTag),
+			"transportLayer": true,
 		}
 	}
 	return outbound
@@ -358,7 +352,8 @@ func chainHTTPOutbound(hop chainSocks5Hop, tag string, nextTag string) map[strin
 	}
 	if strings.TrimSpace(nextTag) != "" {
 		outbound["proxySettings"] = map[string]interface{}{
-			"tag": strings.TrimSpace(nextTag),
+			"tag":            strings.TrimSpace(nextTag),
+			"transportLayer": true,
 		}
 	}
 	return outbound

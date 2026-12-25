@@ -1,4 +1,4 @@
-import { ReactNode } from 'react'
+import { ReactNode, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ArrowUp, ArrowDown } from 'lucide-react'
 
@@ -33,6 +33,7 @@ interface TableProps<T> {
   onSort?: (sorterResult: SorterResult) => void // 排序变化回调
   sortColumn?: string // 当前排序的列
   sortOrder?: SortOrder // 当前排序方式
+  resizableColumns?: boolean // 是否允许拖拽调整列宽
 }
 
 export function Table<T extends Record<string, any>>({
@@ -50,7 +51,16 @@ export function Table<T extends Record<string, any>>({
   onSort,
   sortColumn,
   sortOrder,
+  resizableColumns = false,
 }: TableProps<T>) {
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({})
+  const resizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
+  const columnWidth = (column: TableColumn<T>) =>
+    columnWidths[column.key] ?? (typeof column.width === 'number' ? column.width : 120)
+  const tableWidth = resizableColumns
+    ? columns.reduce((total, column) => total + columnWidth(column), 0)
+    : undefined
+
   const getRowKey = (record: T, index: number): string => {
     if (typeof rowKey === 'function') {
       return rowKey(record)
@@ -111,7 +121,7 @@ export function Table<T extends Record<string, any>>({
       )}
       style={{ maxHeight }}
     >
-      <table className="min-w-full" style={{ minWidth: tableMinWidth, tableLayout }}>
+      <table className="min-w-full" style={{ width: tableWidth, minWidth: tableMinWidth, tableLayout: resizableColumns ? 'fixed' : tableLayout }}>
         <thead className={clsx(stickyHeader && maxHeight !== 'none' && 'sticky top-0 z-10')}>
           <tr>
             {columns.map((col) => (
@@ -122,15 +132,43 @@ export function Table<T extends Record<string, any>>({
                   col.align === 'center' && 'text-center',
                   col.align === 'right' && 'text-right',
                   !col.align && 'text-left',
-                  col.sortable && 'cursor-pointer group hover:text-[var(--color-text-primary)]'
+                  col.sortable && 'cursor-pointer group hover:text-[var(--color-text-primary)]',
+                  resizableColumns && 'relative overflow-hidden'
                 )}
-                style={{ width: col.width }}
+                style={{ width: resizableColumns ? columnWidth(col) : col.width }}
                 onClick={() => col.sortable && handleSortClick(col)}
               >
                 <span className="flex items-center">
                   {col.title}
                   {renderSortIcon(col)}
                 </span>
+                {resizableColumns && (
+                  <span
+                    aria-label={`调整${typeof col.title === 'string' ? col.title : '此列'}宽度`}
+                    title="拖动调整列宽，双击恢复默认宽度"
+                    className="absolute inset-y-0 right-0 z-10 w-2 cursor-col-resize touch-none border-r border-[var(--color-border-muted)] hover:bg-[var(--color-accent)]/30"
+                    onPointerDown={(event) => {
+                      if (event.button !== 0 || !event.isPrimary || resizeRef.current) return
+                      event.preventDefault()
+                      event.stopPropagation()
+                      event.currentTarget.setPointerCapture(event.pointerId)
+                      resizeRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: columnWidth(col) }
+                    }}
+                    onPointerMove={(event) => {
+                      const resize = resizeRef.current
+                      if (!resize || resize.pointerId !== event.pointerId) return
+                      const width = Math.max(48, resize.startWidth + event.clientX - resize.startX)
+                      setColumnWidths((current) => ({ ...current, [col.key]: width }))
+                    }}
+                    onLostPointerCapture={() => { resizeRef.current = null }}
+                    onDoubleClick={() => setColumnWidths((current) => {
+                      const next = { ...current }
+                      delete next[col.key]
+                      return next
+                    })}
+                    onClick={(event) => event.stopPropagation()}
+                  />
+                )}
               </th>
             ))}
           </tr>
@@ -165,7 +203,8 @@ export function Table<T extends Record<string, any>>({
                     className={clsx(
                       'px-4 py-3.5 text-sm text-[var(--color-text-secondary)]',
                       col.align === 'center' && 'text-center',
-                      col.align === 'right' && 'text-right'
+                      col.align === 'right' && 'text-right',
+                      resizableColumns && 'overflow-hidden'
                     )}
                   >
                     {col.render

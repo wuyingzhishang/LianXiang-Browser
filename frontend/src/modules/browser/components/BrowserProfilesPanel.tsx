@@ -649,7 +649,7 @@ export function BrowserProfilesPanel({
           }}
         />
       ),
-      width: 40,
+      width: 48,
       render: (_, record) => (
         <input
           type="checkbox"
@@ -664,7 +664,7 @@ export function BrowserProfilesPanel({
       title: '实例名称',
       width: 320,
       render: (value, record) => (
-        <div className="flex min-w-[260px] items-center gap-2 whitespace-nowrap">
+        <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
           <Link className="block min-w-0 truncate text-[var(--color-accent)] text-sm font-medium hover:underline" to={`/browser/detail/${record.profileId}`} title={String(value || '')}>
             {value}
           </Link>
@@ -700,10 +700,11 @@ export function BrowserProfilesPanel({
     {
       key: 'proxyId',
       title: '代理',
+      width: 240,
       render: (value, record) => {
         const proxy = proxies.find(item => item.proxyId === value)
         const isBusy = isProfileBusy(record.profileId)
-        return <ProxyInlineActions profile={record} proxy={proxy} proxies={proxies} virtualGroups={virtualGroups} isBusy={isBusy} onOpenProxyPicker={onOpenProxyPicker} now={now} speedResultMaxAgeMs={speedResultMaxAgeMs} />
+        return <ProxyInlineActions maxWidthClass="max-w-full" profile={record} proxy={proxy} proxies={proxies} virtualGroups={virtualGroups} isBusy={isBusy} onOpenProxyPicker={onOpenProxyPicker} now={now} speedResultMaxAgeMs={speedResultMaxAgeMs} />
       },
     },
     {
@@ -776,6 +777,7 @@ export function BrowserProfilesPanel({
           data={profiles}
           rowKey="profileId"
           maxHeight="none"
+          resizableColumns
         />
       ) : (
         <div className="grid grid-cols-1 items-start gap-3 p-3 content-start lg:grid-cols-2 2xl:grid-cols-3">

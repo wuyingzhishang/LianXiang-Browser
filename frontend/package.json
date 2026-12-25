@@ -1,10 +1,10 @@
 {
   "name": "lianxiang-browser-frontend",
   "private": true,
-  "version": "1.9.10",
+  "version": "1.9.11",
   "type": "module",
   "scripts": {
-    "test:desktop": "node --test tests/desktop.test.mjs tests/closePreference.test.mjs",
+    "test:desktop": "node --test tests/desktop.test.mjs tests/closePreference.test.mjs tests/proxyChain.test.mjs",
     "ensure:native": "node ./scripts/ensure-rollup-native.mjs",
     "postinstall": "npm run ensure:native",
     "dev": "node ./scripts/dev-watcher.mjs",

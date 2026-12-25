@@ -27,20 +27,8 @@ export interface DirectImportForm {
   password: string
 }
 
-export interface ChainHopForm {
-  protocol: 'http' | 'socks5'
-  server: string
-  port: string
-  username: string
-  password: string
-}
-
-export interface ChainImportForm {
-  proxyName: string
-  localPort: string
-  first: ChainHopForm
-  second: ChainHopForm
-}
+import type { ChainImportForm } from '../pages/proxyPool/helpers.types'
+export type { ChainImportForm, ChainHopForm } from '../pages/proxyPool/helpers.types'
 
 export const DIRECT_PROXY_PROTOCOL_OPTIONS = [
   { value: 'http', label: 'HTTP' },
@@ -90,20 +78,4 @@ export interface ProxyDisplayInfo {
   type: string
   server: string
   port: number
-}
-
-export const CHAIN_SOCKS5_PREFIX = 'chain+socks5://'
-
-export interface ChainSocks5HopConfig {
-  protocol: 'http' | 'socks5'
-  server: string
-  port: number
-  username?: string
-  password?: string
-}
-
-export interface ChainSocks5Config {
-  localPort?: number
-  first: ChainSocks5HopConfig
-  second: ChainSocks5HopConfig
 }

@@ -294,8 +294,10 @@ export function ProxyPoolImportModal({
                   <Select
                     value={chainImportForm.first.protocol}
                     onChange={(event) => onChainImportHopChange('first', 'protocol', event.target.value)}
-                    options={[
+                    disabled={!!chainImportForm.first.node}
+                    options={chainImportForm.first.node ? [{ value: chainImportForm.first.protocol, label: chainImportForm.first.protocol.toUpperCase() }] : [
                       { value: 'http', label: 'HTTP' },
+                      { value: 'https', label: 'HTTPS' },
                       { value: 'socks5', label: 'SOCKS5' },
                     ]}
                   />
@@ -319,11 +321,11 @@ export function ProxyPoolImportModal({
                 </FormItem>
                 <FormItem label="账号（可选）">
                   <Input
-                    value={chainImportForm.first.username}
+                    disabled={!!chainImportForm.first.node} value={chainImportForm.first.username}
                     onChange={(event) => onChainImportHopChange('first', 'username', event.target.value)}
                   />
                 </FormItem>
-                <FormItem label="密码（可选）">
+                <FormItem label={chainImportForm.first.node ? (['vmess', 'vless'].includes(chainImportForm.first.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
                   <Input
                     type="password"
                     value={chainImportForm.first.password}
@@ -339,8 +341,10 @@ export function ProxyPoolImportModal({
                   <Select
                     value={chainImportForm.second.protocol}
                     onChange={(event) => onChainImportHopChange('second', 'protocol', event.target.value)}
-                    options={[
+                    disabled={!!chainImportForm.second.node}
+                    options={chainImportForm.second.node ? [{ value: chainImportForm.second.protocol, label: chainImportForm.second.protocol.toUpperCase() }] : [
                       { value: 'http', label: 'HTTP' },
+                      { value: 'https', label: 'HTTPS' },
                       { value: 'socks5', label: 'SOCKS5' },
                     ]}
                   />
@@ -364,11 +368,11 @@ export function ProxyPoolImportModal({
                 </FormItem>
                 <FormItem label="账号（可选）">
                   <Input
-                    value={chainImportForm.second.username}
+                    disabled={!!chainImportForm.second.node} value={chainImportForm.second.username}
                     onChange={(event) => onChainImportHopChange('second', 'username', event.target.value)}
                   />
                 </FormItem>
-                <FormItem label="密码（可选）">
+                <FormItem label={chainImportForm.second.node ? (['vmess', 'vless'].includes(chainImportForm.second.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
                   <Input
                     type="password"
                     value={chainImportForm.second.password}

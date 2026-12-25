@@ -131,8 +131,10 @@ function ChainHopSection({
           <Select
             value={hopForm.protocol}
             onChange={e => updateChainHop(hop, 'protocol', e.target.value)}
-            options={[
+            disabled={!!hopForm.node}
+            options={hopForm.node ? [{ value: hopForm.protocol, label: hopForm.protocol.toUpperCase() }] : [
               { value: 'http', label: 'HTTP' },
+              { value: 'https', label: 'HTTPS' },
               { value: 'socks5', label: 'SOCKS5' },
             ]}
           />
@@ -144,9 +146,9 @@ function ChainHopSection({
           <Input type="number" min={1} max={65535} value={hopForm.port} onChange={e => updateChainHop(hop, 'port', e.target.value)} />
         </FormItem>
         <FormItem label="账号（可选）">
-          <Input value={hopForm.username} onChange={e => updateChainHop(hop, 'username', e.target.value)} />
+          <Input disabled={!!hopForm.node} value={hopForm.username} onChange={e => updateChainHop(hop, 'username', e.target.value)} />
         </FormItem>
-        <FormItem label="密码（可选）">
+        <FormItem label={hopForm.node ? (['vmess', 'vless'].includes(hopForm.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
           <Input type="password" value={hopForm.password} onChange={e => updateChainHop(hop, 'password', e.target.value)} />
         </FormItem>
       </div>

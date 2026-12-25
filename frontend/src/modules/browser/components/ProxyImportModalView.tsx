@@ -285,8 +285,10 @@ export function ProxyImportModalView({
                     <Select
                       value={chainImportForm.first.protocol}
                       onChange={e => onUpdateChainHop('first', 'protocol', e.target.value)}
-                      options={[
+                      disabled={!!chainImportForm.first.node}
+                      options={chainImportForm.first.node ? [{ value: chainImportForm.first.protocol, label: chainImportForm.first.protocol.toUpperCase() }] : [
                         { value: 'http', label: 'HTTP' },
+                        { value: 'https', label: 'HTTPS' },
                         { value: 'socks5', label: 'SOCKS5' },
                       ]}
                     />
@@ -310,12 +312,12 @@ export function ProxyImportModalView({
                   </FormItem>
                   <FormItem label="账号（可选）">
                     <Input
-                      value={chainImportForm.first.username}
+                      disabled={!!chainImportForm.first.node} value={chainImportForm.first.username}
                       onChange={e => onUpdateChainHop('first', 'username', e.target.value)}
                       placeholder="留空则不使用认证"
                     />
                   </FormItem>
-                  <FormItem label="密码（可选）">
+                  <FormItem label={chainImportForm.first.node ? (['vmess', 'vless'].includes(chainImportForm.first.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
                     <Input
                       type="password"
                       value={chainImportForm.first.password}
@@ -333,8 +335,10 @@ export function ProxyImportModalView({
                     <Select
                       value={chainImportForm.second.protocol}
                       onChange={e => onUpdateChainHop('second', 'protocol', e.target.value)}
-                      options={[
+                      disabled={!!chainImportForm.second.node}
+                      options={chainImportForm.second.node ? [{ value: chainImportForm.second.protocol, label: chainImportForm.second.protocol.toUpperCase() }] : [
                         { value: 'http', label: 'HTTP' },
+                        { value: 'https', label: 'HTTPS' },
                         { value: 'socks5', label: 'SOCKS5' },
                       ]}
                     />
@@ -358,12 +362,12 @@ export function ProxyImportModalView({
                   </FormItem>
                   <FormItem label="账号（可选）">
                     <Input
-                      value={chainImportForm.second.username}
+                      disabled={!!chainImportForm.second.node} value={chainImportForm.second.username}
                       onChange={e => onUpdateChainHop('second', 'username', e.target.value)}
                       placeholder="留空则不使用认证"
                     />
                   </FormItem>
-                  <FormItem label="密码（可选）">
+                  <FormItem label={chainImportForm.second.node ? (['vmess', 'vless'].includes(chainImportForm.second.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
                     <Input
                       type="password"
                       value={chainImportForm.second.password}

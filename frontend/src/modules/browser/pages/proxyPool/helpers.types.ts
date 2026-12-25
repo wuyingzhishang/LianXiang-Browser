@@ -32,11 +32,12 @@ export interface DirectImportForm {
 }
 
 export interface ChainHopForm {
-  protocol: 'http' | 'socks5'
+  protocol: string
   server: string
   port: string
   username: string
   password: string
+  node?: ClashProxy
 }
 
 export interface ChainImportForm {
@@ -44,20 +45,23 @@ export interface ChainImportForm {
   localPort: string
   first: ChainHopForm
   second: ChainHopForm
+  hops?: ChainHopForm[]
 }
 
 export interface ChainSocks5HopConfig {
-  protocol: 'http' | 'socks5'
+  protocol: string
   server: string
   port: number
   username?: string
   password?: string
+  node?: ClashProxy
 }
 
 export interface ChainSocks5Config {
   localPort?: number
   first: ChainSocks5HopConfig
   second: ChainSocks5HopConfig
+  hops?: ChainSocks5HopConfig[]
 }
 
 export const CHAIN_SOCKS5_PREFIX = 'chain+socks5://'
@@ -66,20 +70,10 @@ export const CHAIN_QUICK_IMPORT_TEMPLATE = `{
   "name": "",
   "group": "",
   "localPort": "",
-  "first": {
-    "protocol": "http",
-    "server": "",
-    "port": "",
-    "username": "",
-    "password": ""
-  },
-  "second": {
-    "protocol": "http",
-    "server": "",
-    "port": "",
-    "username": "",
-    "password": ""
-  }
+  "hops": [
+    { "protocol": "socks5", "server": "127.0.0.1", "port": 7890 },
+    { "protocol": "http", "server": "", "port": "", "username": "", "password": "" }
+  ]
 }`
 
 export const DIRECT_QUICK_IMPORT_TEMPLATE = `{

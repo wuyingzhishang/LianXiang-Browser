@@ -206,8 +206,10 @@ export function ProxyPoolEditModal({
                   <Select
                     value={chainEditForm.first.protocol}
                     onChange={(event) => onChainEditHopChange('first', 'protocol', event.target.value)}
-                    options={[
+                    disabled={!!chainEditForm.first.node}
+                    options={chainEditForm.first.node ? [{ value: chainEditForm.first.protocol, label: chainEditForm.first.protocol.toUpperCase() }] : [
                       { value: 'http', label: 'HTTP' },
+                      { value: 'https', label: 'HTTPS' },
                       { value: 'socks5', label: 'SOCKS5' },
                     ]}
                   />
@@ -229,11 +231,11 @@ export function ProxyPoolEditModal({
                 </FormItem>
                 <FormItem label="账号（可选）">
                   <Input
-                    value={chainEditForm.first.username}
+                    disabled={!!chainEditForm.first.node} value={chainEditForm.first.username}
                     onChange={(event) => onChainEditHopChange('first', 'username', event.target.value)}
                   />
                 </FormItem>
-                <FormItem label="密码（可选）">
+                <FormItem label={chainEditForm.first.node ? (['vmess', 'vless'].includes(chainEditForm.first.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
                   <Input
                     type="password"
                     value={chainEditForm.first.password}
@@ -249,8 +251,10 @@ export function ProxyPoolEditModal({
                   <Select
                     value={chainEditForm.second.protocol}
                     onChange={(event) => onChainEditHopChange('second', 'protocol', event.target.value)}
-                    options={[
+                    disabled={!!chainEditForm.second.node}
+                    options={chainEditForm.second.node ? [{ value: chainEditForm.second.protocol, label: chainEditForm.second.protocol.toUpperCase() }] : [
                       { value: 'http', label: 'HTTP' },
+                      { value: 'https', label: 'HTTPS' },
                       { value: 'socks5', label: 'SOCKS5' },
                     ]}
                   />
@@ -272,11 +276,11 @@ export function ProxyPoolEditModal({
                 </FormItem>
                 <FormItem label="账号（可选）">
                   <Input
-                    value={chainEditForm.second.username}
+                    disabled={!!chainEditForm.second.node} value={chainEditForm.second.username}
                     onChange={(event) => onChainEditHopChange('second', 'username', event.target.value)}
                   />
                 </FormItem>
-                <FormItem label="密码（可选）">
+                <FormItem label={chainEditForm.second.node ? (['vmess', 'vless'].includes(chainEditForm.second.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
                   <Input
                     type="password"
                     value={chainEditForm.second.password}

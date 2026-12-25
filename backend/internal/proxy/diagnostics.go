@@ -1,8 +1,8 @@
 package proxy
 
 import (
-	"lianxiang-browser/backend/internal/config"
 	"fmt"
+	"lianxiang-browser/backend/internal/config"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -144,14 +144,20 @@ func buildMieruDiagnostic(src string, manager *MieruManager, result *ProxyBuildD
 
 func buildMihomoDiagnostic(src string, manager *ClashManager, result *ProxyBuildDiagnostic) {
 	result.Engine = "mihomo"
-	node, err := buildMihomoNode(src)
+	nodes, _, err := buildMihomoProxies(src)
 	if err != nil {
 		result.Errors = append(result.Errors, err.Error())
 		return
 	}
 	result.Ok = true
-	result.NodeKey = computeNodeKey(src + "\x00mihomo")
-	result.Outbound = sanitizeDiagnosticMap(node)
+	result.NodeKey = ComputeBridgeKey(src, "", ProxyKernelMihomo)
+	result.Outbound = sanitizeDiagnosticMap(nodes[len(nodes)-1])
+	if len(nodes) > 1 {
+		for _, node := range nodes {
+			result.Outbounds = append(result.Outbounds, sanitizeDiagnosticMap(node))
+		}
+		result.Routes = []interface{}{map[string]interface{}{"group": "proxy-out", "target": result.Outbound["name"]}}
+	}
 	if manager != nil {
 		workDir := manager.resolveMihomoWorkdir(result.NodeKey)
 		result.Runtime = buildRuntimeDiagnostic(workDir, "mihomo-config.yaml", "mihomo-stderr.log", "", "")
@@ -185,11 +191,13 @@ func buildXrayDiagnostic(src string, proxies []config.BrowserProxy, proxyId stri
 			result.Errors = append(result.Errors, err.Error())
 			return
 		}
-		result.Outbounds = []interface{}{
-			sanitizeDiagnosticMap(chainSocks5Outbound(chainCfg.First, "first-hop", "")),
-			sanitizeDiagnosticMap(chainSocks5Outbound(chainCfg.Second, "second-hop", "first-hop")),
+		outbounds, routes, err := chainCfg.xrayChain()
+		if err != nil {
+			result.Errors = append(result.Errors, err.Error())
+			return
 		}
-		result.Routes = []interface{}{map[string]interface{}{"type": "field", "inboundTag": []string{"socks-in"}, "outboundTag": "second-hop"}}
+		result.Outbounds = sanitizeDiagnosticValue(outbounds).([]interface{})
+		result.Routes = routes
 	} else if outbound, shouldBridge, err := buildDirectProxyBridgeOutbound(src); err != nil {
 		result.Errors = append(result.Errors, err.Error())
 		return
@@ -357,6 +365,10 @@ func sanitizeDiagnosticValue(value interface{}) interface{} {
 
 func isSensitiveDiagnosticKey(key string) bool {
 	key = strings.ToLower(strings.TrimSpace(key))
+	switch key {
+	case "id", "uuid", "pass", "user", "username", "cookie", "set-cookie", "x-api-key", "api-key":
+		return true
+	}
 	return strings.Contains(key, "password") || strings.Contains(key, "passwd") || strings.Contains(key, "private") || strings.Contains(key, "token") || strings.Contains(key, "auth")
 }
 
@@ -364,6 +376,9 @@ func maskProxyConfig(src string) string {
 	src = strings.TrimSpace(src)
 	if src == "" {
 		return ""
+	}
+	if IsChainSocks5Proxy(src) {
+		return chainSocks5Prefix + "***"
 	}
 	parsed, err := url.Parse(src)
 	if err != nil || parsed.Scheme == "" {

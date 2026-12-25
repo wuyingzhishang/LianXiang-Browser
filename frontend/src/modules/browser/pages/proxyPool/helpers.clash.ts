@@ -20,9 +20,8 @@ export function parseProxyInfo(proxyConfig: string): { type: string; server: str
 
   const chain = parseChainSocks5Config(cfg)
   if (chain) {
-    const firstHop = `${chain.first.server}:${chain.first.port}`
-    const secondHop = `${chain.second.server}:${chain.second.port}`
-    return { type: '链式', server: `${firstHop} → ${secondHop}`, port: chain.second.port }
+    const hops = chain.hops ?? [chain.first, chain.second]
+    return { type: '链式', server: hops.map(hop => hop.server + ':' + hop.port).join(' → '), port: hops[hops.length - 1].port }
   }
 
   const urlMatch = cfg.match(/^([a-zA-Z0-9+\-]+):\/\//)

@@ -1,13 +1,13 @@
 package proxy
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"lianxiang-browser/backend/internal/apppath"
 	"lianxiang-browser/backend/internal/config"
 	"lianxiang-browser/backend/internal/fsutil"
 	"lianxiang-browser/backend/internal/logger"
-	"context"
-	"encoding/json"
-	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -115,19 +115,15 @@ func (m *ClashManager) ensureNodeBridgeContext(ctx context.Context, proxyConfig 
 	if err != nil {
 		return "", "", err
 	}
-	node, err := buildMihomoNode(src)
+	nodes, preferredPort, err := buildMihomoProxies(src)
 	if err != nil {
 		return "", "", err
 	}
-	port, err := nextAvailablePort()
+	port, controllerPort, err := mihomoBridgePorts(preferredPort)
 	if err != nil {
 		return "", "", err
 	}
-	controllerPort, err := nextAvailablePort()
-	if err != nil {
-		return "", "", err
-	}
-	cfgPath, err := m.buildMihomoNodeConfig(key, node, port, controllerPort)
+	cfgPath, err := m.buildMihomoNodeConfig(key, nodes, port, controllerPort)
 	if err != nil {
 		return "", "", err
 	}
@@ -393,16 +389,15 @@ func (m *ClashManager) lockLaunchForKey(key string) func() {
 	}
 }
 
-func (m *ClashManager) buildMihomoNodeConfig(key string, node map[string]interface{}, port int, controllerPort int) (string, error) {
+func (m *ClashManager) buildMihomoNodeConfig(key string, nodes []map[string]interface{}, port int, controllerPort int) (string, error) {
 	baseDir := m.resolveMihomoWorkdir(key)
 	if err := os.MkdirAll(baseDir, 0o755); err != nil {
 		return "", err
 	}
-	name := strings.TrimSpace(getMapString(node, "name"))
-	if name == "" {
-		name = "node"
-		node["name"] = name
+	if len(nodes) == 0 {
+		return "", fmt.Errorf("mihomo 代理节点为空")
 	}
+	name := nodes[len(nodes)-1]["name"]
 	payload := map[string]interface{}{
 		"mixed-port":          port,
 		"external-controller": fmt.Sprintf("127.0.0.1:%d", controllerPort),
@@ -412,7 +407,7 @@ func (m *ClashManager) buildMihomoNodeConfig(key string, node map[string]interfa
 		"ipv6":                true,
 		"unified-delay":       true,
 		"tcp-concurrent":      false,
-		"proxies":             []interface{}{node},
+		"proxies":             nodes,
 		"proxy-groups": []interface{}{
 			map[string]interface{}{
 				"name":    "proxy-out",
@@ -427,10 +422,21 @@ func (m *ClashManager) buildMihomoNodeConfig(key string, node map[string]interfa
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(cfgPath, data, 0o644); err != nil {
+	if err := os.WriteFile(cfgPath, data, 0o600); err != nil {
 		return "", err
 	}
 	return cfgPath, nil
+}
+
+// Keep the mixed port reserved while choosing a distinct controller port.
+func mihomoBridgePorts(preferred int) (int, int, error) {
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", preferred))
+	if err != nil {
+		return 0, 0, fmt.Errorf("mihomo 本地监听端口不可用: %w", err)
+	}
+	defer listener.Close()
+	controller, err := nextAvailablePort()
+	return listener.Addr().(*net.TCPAddr).Port, controller, err
 }
 
 func buildMihomoNode(src string) (map[string]interface{}, error) {
