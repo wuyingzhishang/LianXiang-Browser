@@ -19,6 +19,8 @@ import {
   parseClashImportText,
   parseDirectImportText,
   resolveImportSourceID,
+  withChainHopFieldChanged,
+  withChainHopProxyPicked,
   type ChainImportForm,
   type DirectImportForm,
   type ProxyDisplayInfo,
@@ -75,13 +77,15 @@ export function useProxyImportFlow({
   }
 
   const updateChainImportHop = (hop: 'first' | 'second', field: keyof ChainImportForm['first'], value: string) => {
-    setChainImportForm(prev => ({
-      ...prev,
-      [hop]: {
-        ...prev[hop],
-        [field]: value,
-      },
-    }))
+    setChainImportForm(prev => withChainHopFieldChanged(prev, hop, field, value))
+  }
+
+  const pickChainImportHopProxy = (hop: 'first' | 'second', proxyId: string) => {
+    try {
+      setChainImportForm(withChainHopProxyPicked(chainImportForm, hop, proxyId, proxies))
+    } catch (error: any) {
+      toast.error(error?.message || '选择代理失败')
+    }
   }
 
   const handleImportModeChange = (nextMode: ProxyImportMode) => {
@@ -317,7 +321,7 @@ export function useProxyImportFlow({
     chainImportForm, directImportForm, previewModalOpen, setPreviewModalOpen, previewList, removedPreviewProxyNames,
     importing, fetchingImportUrl, canParseImport, setImportText, setImportDnsServers,
     setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setChainImportText, setDirectImportText,
-    setChainImportForm, setDirectImportForm, handleRemovePreviewProxy, updateChainImportHop,
+    setChainImportForm, setDirectImportForm, handleRemovePreviewProxy, updateChainImportHop, pickChainImportHopProxy,
     handleImportModeChange, handleFillChainTemplate, handleFillDirectTemplate, handleCopyChainTemplate,
     handleCopyDirectTemplate, handleApplyChainJSON, handleApplyDirectText, handleImportUrlChange,
     handleFetchImportURL, handleParseImport, handleConfirmImport,

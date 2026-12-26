@@ -1,6 +1,7 @@
 import { Button, FormItem, Input, Modal, Select, Table, Textarea } from '../../../../shared/components'
 import type { TableColumn } from '../../../../shared/components/Table'
-import type { ProxyIPHealthResult } from '../../types'
+import type { BrowserProxy, ProxyIPHealthResult } from '../../types'
+import { ChainHopEditor } from '../../components/ChainHopEditor'
 
 import {
   type ChainImportForm,
@@ -102,12 +103,14 @@ interface ProxyPoolEditModalProps {
   chainEditForm: ChainImportForm
   directEditMode: boolean
   directEditForm: DirectImportForm
+  proxyOptions: BrowserProxy[]
   onClose: () => void
   onSave: () => void
   onChange: (patch: Partial<ProxyEditFormValue>) => void
   onChainEditFormChange: (patch: Partial<ChainImportForm>) => void
   onDirectEditFormChange: (patch: Partial<DirectImportForm>) => void
   onChainEditHopChange: (hop: 'first' | 'second', field: keyof ChainImportForm['first'], value: string) => void
+  onChainEditHopPickProxy: (hop: 'first' | 'second', proxyId: string) => void
 }
 
 export function ProxyPoolEditModal({
@@ -119,12 +122,14 @@ export function ProxyPoolEditModal({
   chainEditForm,
   directEditMode,
   directEditForm,
+  proxyOptions,
   onClose,
   onSave,
   onChange,
   onChainEditFormChange,
   onDirectEditFormChange,
   onChainEditHopChange,
+  onChainEditHopPickProxy,
 }: ProxyPoolEditModalProps) {
   return (
     <Modal
@@ -199,96 +204,20 @@ export function ProxyPoolEditModal({
                 placeholder="留空自动分配"
               />
             </FormItem>
-            <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-              <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第一层代理</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormItem label="协议">
-                  <Select
-                    value={chainEditForm.first.protocol}
-                    onChange={(event) => onChainEditHopChange('first', 'protocol', event.target.value)}
-                    disabled={!!chainEditForm.first.node}
-                    options={chainEditForm.first.node ? [{ value: chainEditForm.first.protocol, label: chainEditForm.first.protocol.toUpperCase() }] : [
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'https', label: 'HTTPS' },
-                      { value: 'socks5', label: 'SOCKS5' },
-                    ]}
-                  />
-                </FormItem>
-                <FormItem label="代理地址" required>
-                  <Input
-                    value={chainEditForm.first.server}
-                    onChange={(event) => onChainEditHopChange('first', 'server', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="代理端口" required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={chainEditForm.first.port}
-                    onChange={(event) => onChainEditHopChange('first', 'port', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="账号（可选）">
-                  <Input
-                    disabled={!!chainEditForm.first.node} value={chainEditForm.first.username}
-                    onChange={(event) => onChainEditHopChange('first', 'username', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label={chainEditForm.first.node ? (['vmess', 'vless'].includes(chainEditForm.first.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
-                  <Input
-                    type="password"
-                    value={chainEditForm.first.password}
-                    onChange={(event) => onChainEditHopChange('first', 'password', event.target.value)}
-                  />
-                </FormItem>
-              </div>
-            </div>
-            <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-              <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第二层代理</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormItem label="协议">
-                  <Select
-                    value={chainEditForm.second.protocol}
-                    onChange={(event) => onChainEditHopChange('second', 'protocol', event.target.value)}
-                    disabled={!!chainEditForm.second.node}
-                    options={chainEditForm.second.node ? [{ value: chainEditForm.second.protocol, label: chainEditForm.second.protocol.toUpperCase() }] : [
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'https', label: 'HTTPS' },
-                      { value: 'socks5', label: 'SOCKS5' },
-                    ]}
-                  />
-                </FormItem>
-                <FormItem label="代理地址" required>
-                  <Input
-                    value={chainEditForm.second.server}
-                    onChange={(event) => onChainEditHopChange('second', 'server', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="代理端口" required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={chainEditForm.second.port}
-                    onChange={(event) => onChainEditHopChange('second', 'port', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="账号（可选）">
-                  <Input
-                    disabled={!!chainEditForm.second.node} value={chainEditForm.second.username}
-                    onChange={(event) => onChainEditHopChange('second', 'username', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label={chainEditForm.second.node ? (['vmess', 'vless'].includes(chainEditForm.second.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
-                  <Input
-                    type="password"
-                    value={chainEditForm.second.password}
-                    onChange={(event) => onChainEditHopChange('second', 'password', event.target.value)}
-                  />
-                </FormItem>
-              </div>
-            </div>
+            <ChainHopEditor
+              title="第一层代理"
+              hop={chainEditForm.first}
+              proxyOptions={proxyOptions}
+              onChange={(field, value) => onChainEditHopChange('first', field, value)}
+              onPickProxy={(proxyId) => onChainEditHopPickProxy('first', proxyId)}
+            />
+            <ChainHopEditor
+              title="第二层代理"
+              hop={chainEditForm.second}
+              proxyOptions={proxyOptions}
+              onChange={(field, value) => onChainEditHopChange('second', field, value)}
+              onPickProxy={(proxyId) => onChainEditHopPickProxy('second', proxyId)}
+            />
           </div>
         ) : directEditMode ? (
           <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">

@@ -1,25 +1,25 @@
 # 链享浏览器
 
-在一台 Windows 电脑上，给工作、个人和测试环境各建一个 Chrome 实例。每个实例使用独立的用户数据目录，可以分别选择内核、代理和扩展。常用书签可以统一管理，实例可按标签查找、批量启动。
+在一台 Windows 电脑上，为工作、个人和测试环境分别建立独立的 Chrome 实例。每个实例使用独立的用户数据目录，可以分别选择内核、代理和扩展；常用书签统一管理，实例支持按标签查找和批量启动。
 
-**[下载 v1.9.11 · Windows x64](https://github.com/wuyingzhishang/LianXiang-Browser/releases/tag/v1.9.11)** · [本版简介](RELEASE-NOTES-v1.9.11.md) · [更新日志](CHANGELOG.md) · [备份与同步](docs/desktop-secure-sync.md)
+**[下载 v1.9.12 · Windows x64](https://github.com/wuyingzhishang/LianXiang-Browser/releases/tag/v1.9.12)** · [本版简介](RELEASE-NOTES-v1.9.12.md) · [更新日志](CHANGELOG.md) · [备份与同步](docs/desktop-secure-sync.md)
 
 ## 选择下载包
 
 | 使用场景 | 下载 | 操作 |
 | --- | --- | --- |
-| 首次安装或升级安装版 | [安装包 EXE](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.11/LianXiangBrowser-Setup-1.9.11.exe) | 运行安装程序。升级时选择原安装目录。 |
-| 无需安装，解压使用 | [便携包 ZIP](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.11/LianXiangBrowser-1.9.11-windows-amd64-portable.zip) | 完整解压到可写目录，运行 `lianxiang-browser.exe`。 |
-| 已有完整便携目录，只替换程序 | [独立主程序 EXE](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.11/LianXiangBrowser-1.9.11-windows-amd64.exe) | 校验后改名为 `lianxiang-browser.exe`，替换原目录中的同名文件。 |
+| 首次安装或升级安装版 | [安装包 EXE](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.12/LianXiangBrowser-Setup-1.9.12.exe) | 运行安装程序；升级时选择原安装目录。 |
+| 无需安装，解压即用 | [便携包 ZIP](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.12/LianXiangBrowser-1.9.12-windows-amd64-portable.zip) | 完整解压到可写目录，运行 `lianxiang-browser.exe`。 |
+| 已有完整便携目录，只替换程序 | [独立主程序 EXE](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.12/LianXiangBrowser-1.9.12-windows-amd64.exe) | 按校验清单核对后改名为 `lianxiang-browser.exe`，替换原目录中的同名文件。 |
 
-三种下载均需 Microsoft Edge WebView2 Runtime，均不含 Chrome 内核。安装包和便携包附带默认配置、Xray 与 sing-box。独立主程序需沿用现有运行文件。
+三种下载均需 Microsoft Edge WebView2 Runtime，均不含 Chrome 内核。安装包和便携包附带默认配置、Xray 与 sing-box；独立主程序需沿用现有运行文件。
 
 **升级前请先备份。** v1.9.8 及以上版本可在 **系统设置 → 软件更新** 检查更新。手动升级时，先关闭所有实例并完全退出链享，保留原来的 `config.yaml` 和数据目录。
 
 <details>
 <summary>用 PowerShell 校验下载文件</summary>
 
-将程序包和同一发布页的 [SHA256SUMS.txt](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.11/SHA256SUMS.txt) 放在同一目录，保留下载时的文件名。打开该目录的 PowerShell，运行以下命令。只下载一个包也能校验。
+将程序包和同一发布页的 [SHA256SUMS.txt](https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.12/SHA256SUMS.txt) 放在同一目录，保留下载时的文件名。打开该目录的 PowerShell，运行以下命令；只下载一个包也能校验。
 
 ```powershell
 $checked = 0
@@ -48,13 +48,20 @@ if (!$checked) { throw "未找到同名文件，请在改名前校验" }
 3. 需要代理时，先在 **代理池** 导入并测试节点，再绑定到实例。导入的 Chrome 实例默认直连。
 4. 启动实例。按 `Ctrl + K` 可按名称、标签或快捷码查找。
 
-**v1.9.11 支持调整列宽。** 在表格视图拖动表头右侧分隔线，给较长的实例名称或代理名称留出空间。双击分隔线可恢复该列的默认宽度。
+**表格列宽可调。** 实例列表、代理池和虚拟分组的表格视图都支持拖动表头右侧分隔线调整列宽，并记住上次的调整结果；双击分隔线可恢复该列默认宽度。
 
 ![实例列表与批量操作](images/readme/001首页.png)
 
 ## 配置多跳代理
 
-打开 **代理池 → 导入代理 → 链式代理**。双跳可以直接填表。三跳及以上用 **JSON 辅助**，粘贴配置后点击 **应用 JSON**，核对并导入。下面的示例使用占位地址，请换成自己的节点。
+打开 **代理池 → 导入代理 → 链式代理**。双跳可以直接填表，每一跳都可以：
+
+- **从代理池选择（可选）**：直接选用池中已有节点作为这一跳，地址、端口和凭据自动填入，无需重复填写。可选节点包括 HTTP、HTTPS、SOCKS5，以及 Clash 的 VMess、VLESS、Trojan、Shadowsocks 节点。直连、虚拟分组、链式代理本身，以及只填了密码没有账号的普通代理不会出现在列表中。
+- **手动填写**：不选节点时按原有方式填写协议、地址、端口和凭据。
+
+> **关于代理池引用：** 选择时保存的是该节点当时的配置快照。之后在代理池中修改或删除该节点，已引用的跳不会自动更新，需要重新选择或手动修改；修改该跳的任一字段后，该跳即转为手动配置，不再保留引用。引用信息以 `proxyRef` 字段随链式配置保存，旧版本读取时会自动忽略，不影响连接。
+
+三跳及以上使用 **JSON 辅助**：粘贴配置后点击 **应用 JSON**，核对并导入。下面的示例使用占位地址，请换成自己的节点。
 
 ```json
 {
@@ -67,14 +74,14 @@ if (!$checked) { throw "未找到同名文件，请在改名前校验" }
 }
 ```
 
-连接按 `hops` 从上到下建立，最后一跳是出口。表单只编辑前两跳，保存时保留后续节点。旧版双跳配置仍可读取，同一份 JSON 请勿混用 `first` / `second` 与 `hops`。
+连接按 `hops` 从上到下建立，最后一跳是出口。表单只编辑前两跳，保存时保留后续节点；调整第三跳及以后请使用 JSON。旧版双跳配置（`first` / `second`）仍可读取，同一份 JSON 请勿混用两种写法。
 
 | 连接栈 | 处理方式 |
 | --- | --- |
 | `xray` | Xray 处理链式代理、VMess、VLESS、Trojan 和 Shadowsocks。Hysteria2、TUIC、AnyTLS 单节点由 sing-box 处理。 |
 | `mihomo` | 独立使用 Mihomo，按节点顺序逐跳连接。 |
 
-测速、启动、预热和代理下载沿用选定的[连接栈](docs/proxy-connector-stacks.md)。连接失败时，先检查节点顺序、协议和对应内核，不会自动切换到另一套栈。
+测速、启动、预热和代理下载沿用选定的[连接栈](docs/proxy-connector-stacks.md)。连接失败时，先检查节点顺序、协议和对应内核；两套连接栈之间不会自动切换。
 
 <details>
 <summary>查看代理池</summary>
@@ -85,7 +92,7 @@ if (!$checked) { throw "未找到同名文件，请在改名前校验" }
 
 ## 迁移与备份
 
-从本机导入前，完全退出 Chrome，包括后台进程。导入会创建新实例，保留原目录。
+从本机导入前，请完全退出 Chrome，包括后台进程。导入会创建新实例，保留原目录。
 
 | 目标 | 选择 |
 | --- | --- |

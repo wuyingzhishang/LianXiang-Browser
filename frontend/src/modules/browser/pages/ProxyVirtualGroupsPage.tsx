@@ -640,6 +640,8 @@ export function ProxyVirtualGroupsPage() {
           tableLayout='fixed'
           loading={loading}
           emptyText='暂无虚拟分组'
+          resizableColumns
+          storageKey="proxy_virtual_groups_column_widths"
         />
       </Card>
 
@@ -851,6 +853,8 @@ export function ProxyVirtualGroupsPage() {
                       setProxySortColumn(result.column)
                       setProxySortOrder(result.order)
                     }}
+                    resizableColumns
+                    storageKey="proxy_virtual_groups_member_column_widths"
                   />
                 </div>
               </div>

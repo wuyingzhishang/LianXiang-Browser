@@ -31,6 +31,11 @@ export interface DirectImportForm {
   password: string
 }
 
+export interface ChainProxyRef {
+  proxyId: string
+  proxyName: string
+}
+
 export interface ChainHopForm {
   protocol: string
   server: string
@@ -38,6 +43,8 @@ export interface ChainHopForm {
   username: string
   password: string
   node?: ClashProxy
+  /** 该跳直接从代理池选择时的来源引用（仅用于回显与编辑，运行时使用当前节点配置快照） */
+  proxyRef?: ChainProxyRef
 }
 
 export interface ChainImportForm {
@@ -55,6 +62,7 @@ export interface ChainSocks5HopConfig {
   username?: string
   password?: string
   node?: ClashProxy
+  proxyRef?: ChainProxyRef
 }
 
 export interface ChainSocks5Config {

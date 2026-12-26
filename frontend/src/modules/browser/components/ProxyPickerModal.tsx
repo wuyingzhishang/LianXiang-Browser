@@ -11,7 +11,7 @@ import { ensureProxySpeedListener, testProxySpeeds, testProxySpeedOnce } from '.
 import { ProxyImportModal } from './ProxyImportModal'
 import { ProxyEditModal } from './ProxyPickerModal.edit'
 import { GroupItem, ProxyRow } from './ProxyPickerModal.rows'
-import { ALL_GROUP, BATCH_TEST_CONCURRENCY, DIRECT_PROXY_ID, INITIAL_CHAIN_EDIT_FORM, buildChainProxyConfig, formatProxyConfigForDisplay, parseChainSocks5Config, toChainEditForm, type ChainEditForm, type ChainHopForm, type SpeedResult } from './ProxyPickerModal.helpers'
+import { ALL_GROUP, BATCH_TEST_CONCURRENCY, DIRECT_PROXY_ID, INITIAL_CHAIN_EDIT_FORM, buildChainProxyConfig, formatProxyConfigForDisplay, listChainSelectableProxies, parseChainSocks5Config, toChainEditForm, withChainHopFieldChanged, withChainHopProxyPicked, type ChainEditForm, type ChainHopForm, type SpeedResult } from './ProxyPickerModal.helpers'
 
 const DIRECT_GROUP = '__direct_proxy__'
 const VIRTUAL_GROUP_PREFIX = '__virtual_proxy_group__:'
@@ -248,13 +248,15 @@ export function ProxyPickerModal({ open, currentProxyId, title = '从代理池�
   }
 
   const updateChainHop = (hop: 'first' | 'second', field: keyof ChainHopForm, value: string) => {
-    setChainEditForm(prev => ({
-      ...prev,
-      [hop]: {
-        ...prev[hop],
-        [field]: value,
-      },
-    }))
+    setChainEditForm(prev => withChainHopFieldChanged(prev, hop, field, value))
+  }
+
+  const pickChainHopProxy = (hop: 'first' | 'second', proxyId: string) => {
+    try {
+      setChainEditForm(withChainHopProxyPicked(chainEditForm, hop, proxyId, allProxies, editingProxy?.proxyId))
+    } catch (error: any) {
+      toast.error(error?.message || '选择代理失败')
+    }
   }
 
   const closeEditModal = () => {
@@ -497,6 +499,7 @@ export function ProxyPickerModal({ open, currentProxyId, title = '从代理池�
         editGroup={editGroup}
         editDnsServers={editDnsServers}
         chainEditForm={chainEditForm}
+        proxyOptions={listChainSelectableProxies(allProxies, editingProxy?.proxyId)}
         saving={savingEdit}
         setEditName={setEditName}
         setEditConfig={setEditConfig}
@@ -504,6 +507,7 @@ export function ProxyPickerModal({ open, currentProxyId, title = '从代理池�
         setEditDnsServers={setEditDnsServers}
         setChainEditForm={setChainEditForm}
         updateChainHop={updateChainHop}
+        onPickChainHopProxy={pickChainHopProxy}
         onClose={closeEditModal}
         onSave={handleSaveEdit}
       />

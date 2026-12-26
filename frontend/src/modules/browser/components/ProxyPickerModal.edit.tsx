@@ -1,5 +1,7 @@
-﻿import type { Dispatch, SetStateAction } from 'react'
-import { Button, FormItem, Input, Modal, Select, Textarea } from '../../../shared/components'
+import type { Dispatch, SetStateAction } from 'react'
+import { Button, FormItem, Input, Modal, Textarea } from '../../../shared/components'
+import type { BrowserProxy } from '../types'
+import { ChainHopEditor } from './ChainHopEditor'
 import type { ChainEditForm, ChainHopForm } from './ProxyPickerModal.helpers'
 
 interface ProxyEditModalProps {
@@ -10,6 +12,7 @@ interface ProxyEditModalProps {
   editGroup: string
   editDnsServers: string
   chainEditForm: ChainEditForm
+  proxyOptions: BrowserProxy[]
   saving: boolean
   setEditName: Dispatch<SetStateAction<string>>
   setEditConfig: Dispatch<SetStateAction<string>>
@@ -17,6 +20,7 @@ interface ProxyEditModalProps {
   setEditDnsServers: Dispatch<SetStateAction<string>>
   setChainEditForm: Dispatch<SetStateAction<ChainEditForm>>
   updateChainHop: (hop: 'first' | 'second', field: keyof ChainHopForm, value: string) => void
+  onPickChainHopProxy: (hop: 'first' | 'second', proxyId: string) => void
   onClose: () => void
   onSave: () => void
 }
@@ -29,6 +33,7 @@ export function ProxyEditModal({
   editGroup,
   editDnsServers,
   chainEditForm,
+  proxyOptions,
   saving,
   setEditName,
   setEditConfig,
@@ -36,6 +41,7 @@ export function ProxyEditModal({
   setEditDnsServers,
   setChainEditForm,
   updateChainHop,
+  onPickChainHopProxy,
   onClose,
   onSave,
 }: ProxyEditModalProps) {
@@ -83,8 +89,20 @@ export function ProxyEditModal({
                 placeholder="留空自动分配"
               />
             </FormItem>
-            <ChainHopSection title="第一层代理" hop="first" form={chainEditForm} updateChainHop={updateChainHop} />
-            <ChainHopSection title="第二层代理" hop="second" form={chainEditForm} updateChainHop={updateChainHop} />
+            <ChainHopEditor
+              title="第一层代理"
+              hop={chainEditForm.first}
+              proxyOptions={proxyOptions}
+              onChange={(field, value) => updateChainHop('first', field, value)}
+              onPickProxy={(proxyId) => onPickChainHopProxy('first', proxyId)}
+            />
+            <ChainHopEditor
+              title="第二层代理"
+              hop={chainEditForm.second}
+              proxyOptions={proxyOptions}
+              onChange={(field, value) => updateChainHop('second', field, value)}
+              onPickProxy={(proxyId) => onPickChainHopProxy('second', proxyId)}
+            />
           </div>
         ) : (
           <FormItem label="代理配置" required>
@@ -107,51 +125,5 @@ export function ProxyEditModal({
         </FormItem>
       </div>
     </Modal>
-  )
-}
-
-function ChainHopSection({
-  title,
-  hop,
-  form,
-  updateChainHop,
-}: {
-  title: string
-  hop: 'first' | 'second'
-  form: ChainEditForm
-  updateChainHop: (hop: 'first' | 'second', field: keyof ChainHopForm, value: string) => void
-}) {
-  const hopForm = form[hop]
-
-  return (
-    <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-      <h4 className="text-sm font-medium text-[var(--color-text-primary)]">{title}</h4>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <FormItem label="协议">
-          <Select
-            value={hopForm.protocol}
-            onChange={e => updateChainHop(hop, 'protocol', e.target.value)}
-            disabled={!!hopForm.node}
-            options={hopForm.node ? [{ value: hopForm.protocol, label: hopForm.protocol.toUpperCase() }] : [
-              { value: 'http', label: 'HTTP' },
-              { value: 'https', label: 'HTTPS' },
-              { value: 'socks5', label: 'SOCKS5' },
-            ]}
-          />
-        </FormItem>
-        <FormItem label="代理地址" required>
-          <Input value={hopForm.server} onChange={e => updateChainHop(hop, 'server', e.target.value)} />
-        </FormItem>
-        <FormItem label="代理端口" required>
-          <Input type="number" min={1} max={65535} value={hopForm.port} onChange={e => updateChainHop(hop, 'port', e.target.value)} />
-        </FormItem>
-        <FormItem label="账号（可选）">
-          <Input disabled={!!hopForm.node} value={hopForm.username} onChange={e => updateChainHop(hop, 'username', e.target.value)} />
-        </FormItem>
-        <FormItem label={hopForm.node ? (['vmess', 'vless'].includes(hopForm.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
-          <Input type="password" value={hopForm.password} onChange={e => updateChainHop(hop, 'password', e.target.value)} />
-        </FormItem>
-      </div>
-    </div>
   )
 }

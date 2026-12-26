@@ -11,6 +11,9 @@ import {
   createInitialChainImportForm,
   INITIAL_DIRECT_IMPORT_FORM,
   ensureBuiltinProxies,
+  listChainSelectableProxies,
+  withChainHopFieldChanged,
+  withChainHopProxyPicked,
   toVirtualDisplayList,
   toChainImportForm,
   toDirectImportForm,
@@ -131,7 +134,7 @@ export function ProxyPoolPage() {
     chainImportForm, directImportForm, previewModalOpen, setPreviewModalOpen, previewList, removedPreviewProxyNames,
     importing, fetchingImportUrl, canParseImport, setImportText, setImportDnsServers,
     setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setChainImportText, setDirectImportText,
-    setChainImportForm, setDirectImportForm, handleRemovePreviewProxy, updateChainImportHop,
+    setChainImportForm, setDirectImportForm, handleRemovePreviewProxy, updateChainImportHop, pickChainImportHopProxy,
     handleImportModeChange, handleFillChainTemplate, handleFillDirectTemplate, handleCopyChainTemplate,
     handleCopyDirectTemplate, handleApplyChainJSON, handleApplyDirectText, handleImportUrlChange,
     handleFetchImportURL, handleParseImport, handleConfirmImport,
@@ -288,13 +291,15 @@ export function ProxyPoolPage() {
   } = useProxySelection({ proxies, filteredList, saveProxies })
 
   const updateChainEditHop = (hop: 'first' | 'second', field: keyof ChainImportForm['first'], value: string) => {
-    setChainEditForm(prev => ({
-      ...prev,
-      [hop]: {
-        ...prev[hop],
-        [field]: value,
-      },
-    }))
+    setChainEditForm(prev => withChainHopFieldChanged(prev, hop, field, value))
+  }
+
+  const pickChainEditHopProxy = (hop: 'first' | 'second', proxyId: string) => {
+    try {
+      setChainEditForm(withChainHopProxyPicked(chainEditForm, hop, proxyId, proxies, editingProxy?.proxyId))
+    } catch (error: any) {
+      toast.error(error?.message || '选择代理失败')
+    }
   }
 
   const handleEdit = (record: ProxyDisplayInfo) => {
@@ -531,6 +536,7 @@ export function ProxyPoolPage() {
         directImportForm={directImportForm}
         fetchingImportUrl={fetchingImportUrl}
         fetchProxyOptions={fetchProxyOptions}
+        proxyOptions={listChainSelectableProxies(proxies)}
         canParseImport={canParseImport}
         onClose={() => setImportModalOpen(false)}
         onParse={handleParseImport}
@@ -550,6 +556,7 @@ export function ProxyPoolPage() {
         onApplyDirectText={handleApplyDirectText}
         onChainImportFormChange={(patch) => setChainImportForm((prev) => ({ ...prev, ...patch }))}
         onChainImportHopChange={updateChainImportHop}
+        onChainImportHopPickProxy={pickChainImportHopProxy}
         onFillChainTemplate={handleFillChainTemplate}
         onCopyChainTemplate={() => void handleCopyChainTemplate()}
         onFillDirectTemplate={handleFillDirectTemplate}
@@ -582,12 +589,14 @@ export function ProxyPoolPage() {
         chainEditForm={chainEditForm}
         directEditMode={directEditMode}
         directEditForm={directEditForm}
+        proxyOptions={listChainSelectableProxies(proxies, editingProxy?.proxyId)}
         onClose={() => setEditModalOpen(false)}
         onSave={handleSaveProxy}
         onChange={(patch) => setEditForm((prev) => ({ ...prev, ...patch }))}
         onChainEditFormChange={(patch) => setChainEditForm((prev) => ({ ...prev, ...patch }))}
         onDirectEditFormChange={(patch) => setDirectEditForm((prev) => ({ ...prev, ...patch }))}
         onChainEditHopChange={updateChainEditHop}
+        onChainEditHopPickProxy={pickChainEditHopProxy}
       />
 
       <ProxyPoolIPHealthDetailModal

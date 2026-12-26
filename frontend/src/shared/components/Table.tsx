@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useState } from 'react'
+import { ReactNode, useRef, useState, useEffect } from 'react'
 import clsx from 'clsx'
 import { ArrowUp, ArrowDown } from 'lucide-react'
 
@@ -34,6 +34,7 @@ interface TableProps<T> {
   sortColumn?: string // 当前排序的列
   sortOrder?: SortOrder // 当前排序方式
   resizableColumns?: boolean // 是否允许拖拽调整列宽
+  storageKey?: string // 用于 localStorage 持久化的 key，不传则不持久化
 }
 
 export function Table<T extends Record<string, any>>({
@@ -52,14 +53,56 @@ export function Table<T extends Record<string, any>>({
   sortColumn,
   sortOrder,
   resizableColumns = false,
+  storageKey,
 }: TableProps<T>) {
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({})
   const resizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
-  const columnWidth = (column: TableColumn<T>) =>
-    columnWidths[column.key] ?? (typeof column.width === 'number' ? column.width : 120)
+  const defaultColumnWidth = (column: TableColumn<T>) => {
+    if (typeof column.width === 'number' && Number.isFinite(column.width) && column.width > 0) return column.width
+    if (typeof column.width === 'string') {
+      const parsed = Number.parseFloat(column.width)
+      if (Number.isFinite(parsed) && parsed > 0) return parsed
+    }
+    return 120
+  }
+  const columnWidth = (column: TableColumn<T>) => {
+    const saved = columnWidths[column.key]
+    return typeof saved === 'number' && Number.isFinite(saved) && saved > 0 ? saved : defaultColumnWidth(column)
+  }
   const tableWidth = resizableColumns
     ? columns.reduce((total, column) => total + columnWidth(column), 0)
     : undefined
+
+  // 从 localStorage 加载列宽
+  useEffect(() => {
+    if (!resizableColumns || !storageKey) return
+    try {
+      const stored = localStorage.getItem(storageKey)
+      if (stored) {
+        const widths = JSON.parse(stored)
+        if (widths && typeof widths === 'object' && !Array.isArray(widths)) {
+          const next: Record<string, number> = {}
+          Object.entries(widths as Record<string, unknown>).forEach(([key, value]) => {
+            const width = typeof value === 'number' ? value : Number(value)
+            if (Number.isFinite(width) && width > 0) next[key] = Math.max(48, width)
+          })
+          setColumnWidths(next)
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load column widths from localStorage:', error)
+    }
+  }, [resizableColumns, storageKey])
+
+  // 保存列宽到 localStorage
+  useEffect(() => {
+    if (!resizableColumns || !storageKey || Object.keys(columnWidths).length === 0) return
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(columnWidths))
+    } catch (error) {
+      console.error('Failed to save column widths to localStorage:', error)
+    }
+  }, [resizableColumns, storageKey, columnWidths])
 
   const getRowKey = (record: T, index: number): string => {
     if (typeof rowKey === 'function') {

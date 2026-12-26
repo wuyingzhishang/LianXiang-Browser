@@ -4,7 +4,14 @@ import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserProxy } from '../types'
 import { fetchClashImportFromURL, saveBrowserProxies } from '../api'
 import { selectUsableProxies, useProxySpeedStore } from '../proxySpeedStore'
-import { DIRECT_QUICK_IMPORT_TEMPLATE, buildDirectImportCandidatesFromText, parseDirectImportText } from '../pages/proxyPool/helpers'
+import {
+  DIRECT_QUICK_IMPORT_TEMPLATE,
+  buildDirectImportCandidatesFromText,
+  listChainSelectableProxies,
+  parseDirectImportText,
+  withChainHopFieldChanged,
+  withChainHopProxyPicked,
+} from '../pages/proxyPool/helpers'
 import {
   INITIAL_CHAIN_IMPORT_FORM,
   INITIAL_DIRECT_IMPORT_FORM,
@@ -88,13 +95,15 @@ export function ProxyImportModal({
   }
 
   const updateChainHop = (hop: 'first' | 'second', field: keyof ChainHopForm, value: string) => {
-    setChainImportForm(prev => ({
-      ...prev,
-      [hop]: {
-        ...prev[hop],
-        [field]: value,
-      },
-    }))
+    setChainImportForm(prev => withChainHopFieldChanged(prev, hop, field, value))
+  }
+
+  const pickChainHopProxy = (hop: 'first' | 'second', proxyId: string) => {
+    try {
+      setChainImportForm(withChainHopProxyPicked(chainImportForm, hop, proxyId, existingProxies))
+    } catch (error: any) {
+      toast.error(error?.message || '选择代理失败')
+    }
   }
 
   const handleFetchImportURL = async () => {
@@ -314,6 +323,7 @@ export function ProxyImportModal({
       chainImportForm={chainImportForm}
       groups={groups}
       fetchProxyOptions={fetchProxyOptions}
+      proxyOptions={listChainSelectableProxies(existingProxies)}
       previewModalOpen={previewModalOpen}
       previewList={previewList}
       importing={importing}
@@ -332,6 +342,7 @@ export function ProxyImportModal({
       onDirectImportFormChange={setDirectImportForm}
       onChainImportFormChange={setChainImportForm}
       onUpdateChainHop={updateChainHop}
+      onPickChainHopProxy={pickChainHopProxy}
       onFillDirectTemplate={handleFillDirectTemplate}
       onCopyDirectTemplate={handleCopyDirectTemplate}
       onApplyDirectText={handleApplyDirectText}

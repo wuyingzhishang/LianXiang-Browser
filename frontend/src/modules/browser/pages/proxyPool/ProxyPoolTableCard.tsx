@@ -478,6 +478,8 @@ export function ProxyPoolTableCard({
         onRowClick={record => {
           if (record.isVirtual) onOpenVirtualGroupMembers(record)
         }}
+        resizableColumns
+        storageKey="proxy_pool_column_widths"
       />
     </Card>
   )

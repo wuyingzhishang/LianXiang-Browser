@@ -1,6 +1,6 @@
 import { buildChainImportCandidate, parseChainSocks5Config } from '../pages/proxyPool/helpers.chain.ts'
 import { CHAIN_SOCKS5_PREFIX, type ChainImportForm as ChainEditForm } from '../pages/proxyPool/helpers.types.ts'
-export { parseChainSocks5Config, toChainEditForm } from '../pages/proxyPool/helpers.chain.ts'
+export { listChainSelectableProxies, parseChainSocks5Config, toChainEditForm, withChainHopFieldChanged, withChainHopProxyPicked } from '../pages/proxyPool/helpers.chain.ts'
 export type { ChainImportForm as ChainEditForm, ChainHopForm } from '../pages/proxyPool/helpers.types.ts'
 
 export type SpeedResult = { ok: boolean; latencyMs: number; engine?: string; error: string; testedAt?: string; fingerprint?: string }

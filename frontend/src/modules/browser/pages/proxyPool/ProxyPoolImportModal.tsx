@@ -1,5 +1,6 @@
 import { Button, FormItem, Input, Modal, Select, Switch, Textarea } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
+import { ChainHopEditor } from '../../components/ChainHopEditor'
 import {
   CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
@@ -28,6 +29,7 @@ interface ProxyPoolImportModalProps {
   directImportForm: DirectImportForm
   fetchingImportUrl: boolean
   fetchProxyOptions: BrowserProxy[]
+  proxyOptions: BrowserProxy[]
   canParseImport: boolean
   onClose: () => void
   onParse: () => void
@@ -47,6 +49,7 @@ interface ProxyPoolImportModalProps {
   onApplyDirectText: () => void
   onChainImportFormChange: (patch: Partial<ChainImportForm>) => void
   onChainImportHopChange: (hop: 'first' | 'second', field: keyof ChainImportForm['first'], value: string) => void
+  onChainImportHopPickProxy: (hop: 'first' | 'second', proxyId: string) => void
   onFillChainTemplate: () => void
   onCopyChainTemplate: () => void
   onFillDirectTemplate: () => void
@@ -79,6 +82,7 @@ export function ProxyPoolImportModal({
   directImportForm,
   fetchingImportUrl,
   fetchProxyOptions,
+  proxyOptions,
   canParseImport,
   onClose,
   onParse,
@@ -98,6 +102,7 @@ export function ProxyPoolImportModal({
   onApplyDirectText,
   onChainImportFormChange,
   onChainImportHopChange,
+  onChainImportHopPickProxy,
   onFillChainTemplate,
   onCopyChainTemplate,
   onFillDirectTemplate,
@@ -287,100 +292,20 @@ export function ProxyPoolImportModal({
                 />
               </FormItem>
             </div>
-            <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-              <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第一层代理</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormItem label="协议">
-                  <Select
-                    value={chainImportForm.first.protocol}
-                    onChange={(event) => onChainImportHopChange('first', 'protocol', event.target.value)}
-                    disabled={!!chainImportForm.first.node}
-                    options={chainImportForm.first.node ? [{ value: chainImportForm.first.protocol, label: chainImportForm.first.protocol.toUpperCase() }] : [
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'https', label: 'HTTPS' },
-                      { value: 'socks5', label: 'SOCKS5' },
-                    ]}
-                  />
-                </FormItem>
-                <FormItem label="代理地址" required>
-                  <Input
-                    value={chainImportForm.first.server}
-                    onChange={(event) => onChainImportHopChange('first', 'server', event.target.value)}
-                    placeholder="代理地址"
-                  />
-                </FormItem>
-                <FormItem label="代理端口" required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={chainImportForm.first.port}
-                    onChange={(event) => onChainImportHopChange('first', 'port', event.target.value)}
-                    placeholder="端口"
-                  />
-                </FormItem>
-                <FormItem label="账号（可选）">
-                  <Input
-                    disabled={!!chainImportForm.first.node} value={chainImportForm.first.username}
-                    onChange={(event) => onChainImportHopChange('first', 'username', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label={chainImportForm.first.node ? (['vmess', 'vless'].includes(chainImportForm.first.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
-                  <Input
-                    type="password"
-                    value={chainImportForm.first.password}
-                    onChange={(event) => onChainImportHopChange('first', 'password', event.target.value)}
-                  />
-                </FormItem>
-              </div>
-            </div>
-            <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-              <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第二层代理</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormItem label="协议">
-                  <Select
-                    value={chainImportForm.second.protocol}
-                    onChange={(event) => onChainImportHopChange('second', 'protocol', event.target.value)}
-                    disabled={!!chainImportForm.second.node}
-                    options={chainImportForm.second.node ? [{ value: chainImportForm.second.protocol, label: chainImportForm.second.protocol.toUpperCase() }] : [
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'https', label: 'HTTPS' },
-                      { value: 'socks5', label: 'SOCKS5' },
-                    ]}
-                  />
-                </FormItem>
-                <FormItem label="代理地址" required>
-                  <Input
-                    value={chainImportForm.second.server}
-                    onChange={(event) => onChainImportHopChange('second', 'server', event.target.value)}
-                    placeholder="代理地址"
-                  />
-                </FormItem>
-                <FormItem label="代理端口" required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={chainImportForm.second.port}
-                    onChange={(event) => onChainImportHopChange('second', 'port', event.target.value)}
-                    placeholder="端口"
-                  />
-                </FormItem>
-                <FormItem label="账号（可选）">
-                  <Input
-                    disabled={!!chainImportForm.second.node} value={chainImportForm.second.username}
-                    onChange={(event) => onChainImportHopChange('second', 'username', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label={chainImportForm.second.node ? (['vmess', 'vless'].includes(chainImportForm.second.protocol) ? 'UUID' : '密码') : '密码（可选）'}>
-                  <Input
-                    type="password"
-                    value={chainImportForm.second.password}
-                    onChange={(event) => onChainImportHopChange('second', 'password', event.target.value)}
-                  />
-                </FormItem>
-              </div>
-            </div>
+            <ChainHopEditor
+              title="第一层代理"
+              hop={chainImportForm.first}
+              proxyOptions={proxyOptions}
+              onChange={(field, value) => onChainImportHopChange('first', field, value)}
+              onPickProxy={(proxyId) => onChainImportHopPickProxy('first', proxyId)}
+            />
+            <ChainHopEditor
+              title="第二层代理"
+              hop={chainImportForm.second}
+              proxyOptions={proxyOptions}
+              onChange={(field, value) => onChainImportHopChange('second', field, value)}
+              onPickProxy={(proxyId) => onChainImportHopPickProxy('second', proxyId)}
+            />
             <FormItem label="JSON 辅助（可选）">
               <Textarea
                 value={chainImportText}
