@@ -1,11 +1,11 @@
 package backend
 
 import (
+	"fmt"
 	"lianxiang-browser/backend/internal/browser"
 	"lianxiang-browser/backend/internal/config"
 	"lianxiang-browser/backend/internal/logger"
 	"lianxiang-browser/backend/internal/proxy"
-	"fmt"
 	"strings"
 )
 
@@ -35,15 +35,14 @@ func (a *App) resolveBrowserStartProxy(input browserStartInput, profile *Browser
 		var err error
 		temporaryProxyID := input.TemporaryProxyID
 		temporaryProxyConfig := input.TemporaryProxyConfig
-		// 一次性代理也可以是虚拟分组（启动码/API 传参场景），按策略解析到成员。
-		if strings.TrimSpace(temporaryProxyConfig) == "" {
-			if memberID, memberConfig, picked := a.resolveVirtualGroupProxyTarget(strings.TrimSpace(temporaryProxyID), proxies); picked {
-				temporaryProxyID = memberID
-				temporaryProxyConfig = memberConfig
-			}
-		}
 		resolvedProxyID, resolvedProxyConfig, err = resolveTemporaryBrowserStartProxy(temporaryProxyID, temporaryProxyConfig, proxies)
 		if err != nil {
+			// 临时指定的虚拟分组同样逐个尝试成员，跳过其他实例独占的节点。
+			if strings.TrimSpace(temporaryProxyConfig) == "" {
+				if group, ok := a.findProxyVirtualGroupByID(strings.TrimSpace(temporaryProxyID)); ok {
+					return a.startWithVirtualGroupMembers(group, profile, proxies, connectorType)
+				}
+			}
 			startErr := fmt.Errorf("实例启动失败：%s", err.Error())
 			profile.LastError = startErr.Error()
 			log.Error("一次性代理配置无效",
@@ -173,6 +172,12 @@ func (a *App) acquireBrowserProxyBridge(profileID string, profileName string, pr
 	proxyConfig = strings.TrimSpace(proxyConfig)
 	connectorType = config.NormalizeBrowserConnectorType(connectorType)
 
+	// 所有启动入口最终都在此检查实际节点，包括动态分组、虚拟分组和临时指定节点。
+	if a.browserMgr != nil {
+		if err := a.browserMgr.ValidateProxyUseLocked(profileID, proxyID, false); err != nil {
+			return "", profileProxyBridgeRef{}, false, fmt.Errorf("实例启动失败：%w", err)
+		}
+	}
 	if supported, errorMsg := proxy.ValidateProxyConfigWithConnector(proxyConfig, proxies, proxyID, connectorType); !supported {
 		startErr := fmt.Errorf("实例启动失败：%s", errorMsg)
 		log.Error("代理配置无效",
@@ -247,7 +252,7 @@ func (a *App) acquireBrowserProxyBridge(profileID string, profileName string, pr
 		}
 		return socksURL, newProfileProxyBridgeRef(profileProxyBridgeEngineXray, bridgeKey, proxyID), bridgeKey != "", nil
 	case proxy.ProxyKernelNative:
-		return proxyConfig, profileProxyBridgeRef{}, false, nil
+		return proxyConfig, profileProxyBridgeRef{ProxyID: proxyID}, false, nil
 	default:
 		return "", profileProxyBridgeRef{}, false, fmt.Errorf("实例启动失败：无法为协议 %s 选择代理内核", resolution.Protocol)
 	}

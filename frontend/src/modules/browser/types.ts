@@ -13,6 +13,8 @@
   proxyBindSourceUrl?: string
   proxyBindName?: string
   proxyBindUpdatedAt?: string
+  autoProxyLocale?: boolean
+  proxyExclusive?: boolean
   memoryLimitMb: number
   launchArgs: string[]
   lastLaunchArgs?: string[]
@@ -32,6 +34,7 @@
   lastStopAt?: string
   launchCode?: string
   windowMarkerCode?: string
+  activeProxyId?: string
 }
 
 export interface BrowserProfileInput {
@@ -44,6 +47,8 @@ export interface BrowserProfileInput {
   proxyId: string
   proxyConfig: string
   proxyGroupName?: string
+  autoProxyLocale?: boolean
+  proxyExclusive?: boolean
   memoryLimitMb: number
   launchArgs: string[]
   tags: string[]

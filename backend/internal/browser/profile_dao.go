@@ -40,7 +40,7 @@ func (d *SQLiteProfileDAO) List() ([]*Profile, error) {
 		       COALESCE(proxy_mode, ''), COALESCE(proxy_group_name, ''),
 		       COALESCE(proxy_bind_source_id, ''), COALESCE(proxy_bind_source_url, ''),
 		       COALESCE(proxy_bind_name, ''), COALESCE(proxy_bind_updated_at, ''),
-		       COALESCE(memory_limit_mb, 0),
+		       COALESCE(auto_proxy_locale, 0), COALESCE(proxy_exclusive, 0), COALESCE(memory_limit_mb, 0),
 		       launch_args,
 		       tags, keywords, group_id, created_at, updated_at,
 		       COALESCE(restore_last_session, ''), COALESCE(deleted_at, '')
@@ -69,7 +69,7 @@ func (d *SQLiteProfileDAO) ListDeleted() ([]*Profile, error) {
 		       COALESCE(proxy_mode, ''), COALESCE(proxy_group_name, ''),
 		       COALESCE(proxy_bind_source_id, ''), COALESCE(proxy_bind_source_url, ''),
 		       COALESCE(proxy_bind_name, ''), COALESCE(proxy_bind_updated_at, ''),
-		       COALESCE(memory_limit_mb, 0),
+		       COALESCE(auto_proxy_locale, 0), COALESCE(proxy_exclusive, 0), COALESCE(memory_limit_mb, 0),
 		       launch_args,
 		       tags, keywords, group_id, created_at, updated_at,
 		       COALESCE(restore_last_session, ''), COALESCE(deleted_at, '')
@@ -98,7 +98,7 @@ func (d *SQLiteProfileDAO) GetById(profileId string) (*Profile, error) {
 		       COALESCE(proxy_mode, ''), COALESCE(proxy_group_name, ''),
 		       COALESCE(proxy_bind_source_id, ''), COALESCE(proxy_bind_source_url, ''),
 		       COALESCE(proxy_bind_name, ''), COALESCE(proxy_bind_updated_at, ''),
-		       COALESCE(memory_limit_mb, 0),
+		       COALESCE(auto_proxy_locale, 0), COALESCE(proxy_exclusive, 0), COALESCE(memory_limit_mb, 0),
 		       launch_args,
 		       tags, keywords, group_id, created_at, updated_at,
 		       COALESCE(restore_last_session, ''), COALESCE(deleted_at, '')
@@ -168,8 +168,8 @@ func upsertProfileRow(execer profileExecer, profile *Profile) error {
 		INSERT INTO browser_profiles
 		  (profile_id, profile_name, user_data_dir, core_id, fingerprint_args,
 		   proxy_id, proxy_config, proxy_mode, proxy_group_name, proxy_bind_source_id, proxy_bind_source_url, proxy_bind_name, proxy_bind_updated_at,
-		   memory_limit_mb, launch_args, tags, keywords, group_id, created_at, updated_at, restore_last_session, deleted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		   auto_proxy_locale, proxy_exclusive, memory_limit_mb, launch_args, tags, keywords, group_id, created_at, updated_at, restore_last_session, deleted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(profile_id) DO UPDATE SET
 		  profile_name     = excluded.profile_name,
 		  user_data_dir    = excluded.user_data_dir,
@@ -183,6 +183,8 @@ func upsertProfileRow(execer profileExecer, profile *Profile) error {
 		  proxy_bind_source_url = excluded.proxy_bind_source_url,
 		  proxy_bind_name = excluded.proxy_bind_name,
 		  proxy_bind_updated_at = excluded.proxy_bind_updated_at,
+		  auto_proxy_locale = excluded.auto_proxy_locale,
+		  proxy_exclusive = excluded.proxy_exclusive,
 		  memory_limit_mb  = excluded.memory_limit_mb,
 		  launch_args      = excluded.launch_args,
 		  tags             = excluded.tags,
@@ -194,7 +196,7 @@ func upsertProfileRow(execer profileExecer, profile *Profile) error {
 		profile.ProfileId, profile.ProfileName, profile.UserDataDir, profile.CoreId,
 		string(fingerprintArgs), profile.ProxyId, profile.ProxyConfig,
 		NormalizeProxyMode(profile.ProxyMode), NormalizeProxyGroupName(profile.ProxyGroupName),
-		profile.ProxyBindSourceID, profile.ProxyBindSourceURL, profile.ProxyBindName, profile.ProxyBindUpdatedAt,
+		profile.ProxyBindSourceID, profile.ProxyBindSourceURL, profile.ProxyBindName, profile.ProxyBindUpdatedAt, profile.AutoProxyLocale, profile.ProxyExclusive,
 		normalizeMemoryLimitMB(profile.MemoryLimitMB), string(launchArgs), string(tags), string(keywords), profile.GroupId,
 		profile.CreatedAt, profile.UpdatedAt, NormalizeRestoreLastSessionMode(profile.RestoreLastSession), profile.DeletedAt,
 	)
@@ -237,7 +239,7 @@ func (d *SQLiteProfileDAO) ListExpiredDeleted(expiredBefore string) ([]*Profile,
 		       COALESCE(proxy_mode, ''), COALESCE(proxy_group_name, ''),
 		       COALESCE(proxy_bind_source_id, ''), COALESCE(proxy_bind_source_url, ''),
 		       COALESCE(proxy_bind_name, ''), COALESCE(proxy_bind_updated_at, ''),
-		       COALESCE(memory_limit_mb, 0),
+		       COALESCE(auto_proxy_locale, 0), COALESCE(proxy_exclusive, 0), COALESCE(memory_limit_mb, 0),
 		       launch_args,
 		       tags, keywords, group_id, created_at, updated_at,
 		       COALESCE(restore_last_session, ''), COALESCE(deleted_at, '')
@@ -297,7 +299,7 @@ func (d *SQLiteProfileDAO) ListByGroup(groupId string, includeChildren bool, chi
 			       COALESCE(proxy_mode, ''), COALESCE(proxy_group_name, ''),
 			       COALESCE(proxy_bind_source_id, ''), COALESCE(proxy_bind_source_url, ''),
 			       COALESCE(proxy_bind_name, ''), COALESCE(proxy_bind_updated_at, ''),
-			       COALESCE(memory_limit_mb, 0),
+			       COALESCE(auto_proxy_locale, 0), COALESCE(proxy_exclusive, 0), COALESCE(memory_limit_mb, 0),
 			       launch_args,
 			       tags, keywords, group_id, created_at, updated_at,
 			       COALESCE(restore_last_session, ''), COALESCE(deleted_at, '')
@@ -310,7 +312,7 @@ func (d *SQLiteProfileDAO) ListByGroup(groupId string, includeChildren bool, chi
 		       COALESCE(proxy_mode, ''), COALESCE(proxy_group_name, ''),
 		       COALESCE(proxy_bind_source_id, ''), COALESCE(proxy_bind_source_url, ''),
 			       COALESCE(proxy_bind_name, ''), COALESCE(proxy_bind_updated_at, ''),
-			       COALESCE(memory_limit_mb, 0),
+			       COALESCE(auto_proxy_locale, 0), COALESCE(proxy_exclusive, 0), COALESCE(memory_limit_mb, 0),
 			       launch_args,
 			       tags, keywords, group_id, created_at, updated_at,
 			       COALESCE(restore_last_session, ''), COALESCE(deleted_at, '')
@@ -370,7 +372,7 @@ func scanProfile(s scanner) (*Profile, error) {
 		&fingerprintArgsJSON, &p.ProxyId, &p.ProxyConfig,
 		&p.ProxyMode, &p.ProxyGroupName,
 		&p.ProxyBindSourceID, &p.ProxyBindSourceURL, &p.ProxyBindName, &p.ProxyBindUpdatedAt,
-		&p.MemoryLimitMB, &launchArgsJSON, &tagsJSON, &keywordsJSON, &p.GroupId,
+		&p.AutoProxyLocale, &p.ProxyExclusive, &p.MemoryLimitMB, &launchArgsJSON, &tagsJSON, &keywordsJSON, &p.GroupId,
 		&p.CreatedAt, &p.UpdatedAt, &p.RestoreLastSession, &p.DeletedAt,
 	)
 	if err != nil {

@@ -49,6 +49,8 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 		profile.ProxyConfig = resolvedProxy.ProxyConfig
 		_ = ClearProfileProxyBinding(profile)
 	}
+	profile.AutoProxyLocale = input.AutoProxyLocale
+	profile.ProxyExclusive = input.ProxyExclusive
 	profile.MemoryLimitMB = normalizeMemoryLimitMB(input.MemoryLimitMB)
 	profile.LaunchArgs = input.LaunchArgs
 	profile.Tags = input.Tags
@@ -56,6 +58,9 @@ func (m *Manager) Update(profileId string, input ProfileInput) (*Profile, error)
 	profile.GroupId = buildProfileGroupID(input.GroupId)
 	profile.UpdatedAt = time.Now().Format(time.RFC3339)
 
+	if err := m.validateProfileBindingLocked(profile); err != nil {
+		return nil, err
+	}
 	log.Info("浏览器配置更新", logger.F("profile_id", profileId), logger.F("profile_name", input.ProfileName))
 	// 单条更新：不重写全库，避免实例量大时保存变慢。
 	if err := m.saveProfile(profile); err != nil {

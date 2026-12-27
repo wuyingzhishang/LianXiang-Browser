@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { EventsOn } from '../../../desktop'
 import { ConfirmModal, toast } from '../../../shared/components'
 import type { SortOrder } from '../../../shared/components/Table'
-import type { BrowserProxy, BrowserProxyVirtualGroup, ProxyIPHealthResult } from '../types'
-import { fetchBrowserProxies, fetchBrowserProxyGroups, fetchBrowserProxyVirtualGroups, saveBrowserProxies, updateProxySourceConfig } from '../api'
+import type { BrowserProxy, BrowserProxyVirtualGroup } from '../types'
+import { fetchBrowserProfiles, fetchBrowserProxies, fetchBrowserProxyGroups, fetchBrowserProxyVirtualGroups, saveBrowserProxies, updateProxySourceConfig } from '../api'
 import {
   buildChainImportCandidate,
   buildDirectImportCandidate,
@@ -46,6 +47,7 @@ import { useProxyCheckSettingsModal } from './proxyPool/useProxyCheckSettingsMod
 import { useProxyDeleteFlow } from './proxyPool/useProxyDeleteFlow'
 import { useProxyCoreDownload } from './proxyPool/useProxyCoreDownload'
 import { useProxyPoolFilter } from './proxyPool/useProxyPoolFilter'
+import { findExitIpConflicts, type ProfileBinding } from './proxyPool/proxyExitIp'
 
 export function ProxyPoolPage() {
   const navigate = useNavigate()
@@ -181,13 +183,32 @@ export function ProxyPoolPage() {
     setIPHealthDetailOpen,
     currentIPHealthDetail,
 
-    setIPHealthMap,
     handleTestOne,
     handleTestAll,
     handleCheckOneIPHealth,
     handleCheckAllIPHealth,
     openIPHealthDetail,
   } = useProxyChecks({ proxies })
+
+  const [bindings, setBindings] = useState<ProfileBinding[]>([])
+  useEffect(() => {
+    if (!proxies.length) return
+    let cancelled = false
+    fetchBrowserProfiles().then(profiles => {
+      if (!cancelled) setBindings(profiles.map(({ profileId, profileName, proxyId, proxyMode, deletedAt, running, activeProxyId }) => (
+        { profileId, profileName, proxyId, proxyMode, deletedAt, running, activeProxyId }
+      )))
+    }).catch(() => {
+      if (cancelled) return
+      setBindings([])
+      toast.error('无法获取实例绑定，仅按代理节点检查重复出口')
+    })
+    return () => { cancelled = true }
+  }, [proxies])
+  const exitIpConflicts = useMemo(
+    () => findExitIpConflicts(proxies, bindings, ipHealthMap),
+    [proxies, bindings, ipHealthMap],
+  )
 
   const loadProxies = useCallback(async () => {
     setLoading(true)
@@ -202,21 +223,12 @@ export function ProxyPoolPage() {
       setGroups(groupList)
       setVirtualGroups(virtualGroupList)
       setDisplayList([...toDisplayList(finalList), ...toVirtualDisplayList(virtualGroupList, finalList)])
-
-      setIPHealthMap(prev => {
-        const validIds = new Set(finalList.map(p => p.proxyId))
-        const next: Record<string, ProxyIPHealthResult> = {}
-        Object.entries(prev).forEach(([proxyId, health]) => {
-          if (validIds.has(proxyId)) next[proxyId] = health
-        })
-        return next
-      })
     } catch (error: any) {
       toast.error(error?.message || '加载代理失败')
     } finally {
       setLoading(false)
     }
-  }, [setIPHealthMap])
+  }, [])
 
   const handleSaveCheckSettings = async () => {
     const saved = await saveCheckSettings()
@@ -228,6 +240,19 @@ export function ProxyPoolPage() {
     void loadProxies()
     void loadBrowserSettings()
   }, [loadProxies, loadBrowserSettings])
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => void loadProxies(), 300)
+    }
+    const unsubscribers = ['started', 'stopped', 'crashed'].map(event => EventsOn(`browser:instance:${event}`, refresh))
+    return () => {
+      clearTimeout(timer)
+      unsubscribers.forEach(off => off?.())
+    }
+  }, [loadProxies])
 
   const { protocolOptions, filteredList } = useProxyPoolFilter({
     displayList,
@@ -443,6 +468,7 @@ export function ProxyPoolPage() {
         groups={groups}
         virtualGroupOptions={virtualGroupOptions}
         ipHealthMap={ipHealthMap}
+        exitIpConflicts={exitIpConflicts}
         latencyMap={latencyMap}
         latencyEngineMap={latencyEngineMap}
         latencyErrorMap={latencyErrorMap}

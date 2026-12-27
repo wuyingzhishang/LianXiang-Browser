@@ -7,14 +7,15 @@ import {
   browserProxyCheckIPHealth,
   browserProxyWarmupBridge,
 } from '../../api'
-import type { ProxyIPHealthResult } from '../../types'
-import { useProxySpeedStore, type ProxySpeedSource } from '../../proxySpeedStore'
+import type { BrowserProxy, ProxyIPHealthResult } from '../../types'
+import { useProxySpeedStore } from '../../proxySpeedStore'
 import { ensureProxySpeedListener, recordProxySpeedResult, testProxySpeeds, testProxySpeedOnce } from '../../proxySpeedService'
 import type { ProxyDisplayInfo } from './helpers'
 import { readIPHealthCache, writeIPHealthCache, isProxySpeedResultFresh, toLatencyValue } from './storage'
+import { PROXY_IP_HEALTH_RESULT_MAX_AGE_MS, recentIpHealth } from './proxyExitIp'
 
 interface UseProxyChecksOptions {
-  proxies: ProxySpeedSource[]
+  proxies: BrowserProxy[]
 }
 
 function resolveErrorMessage(error: unknown, fallback: string): string {
@@ -26,7 +27,7 @@ function resolveErrorMessage(error: unknown, fallback: string): string {
 // 测速结果统一存放在 useProxySpeedStore（全局唯一），本 hook 只负责展示派生与批量操作编排。
 export function useProxyChecks({ proxies }: UseProxyChecksOptions) {
   const [testingAll, setTestingAll] = useState(false)
-  const [ipHealthMap, setIPHealthMap] = useState<Record<string, ProxyIPHealthResult>>({})
+  const [ipHealthMap, setIPHealthMap] = useState(readIPHealthCache)
   const [checkingIPHealthIds, setCheckingIPHealthIds] = useState<Set<string>>(new Set())
   const [checkingAllIPHealth, setCheckingAllIPHealth] = useState(false)
   const [warmingBridgeIds, setWarmingBridgeIds] = useState<Set<string>>(new Set())
@@ -63,11 +64,25 @@ export function useProxyChecks({ proxies }: UseProxyChecksOptions) {
   }, [])
 
   useEffect(() => {
-    setIPHealthMap(readIPHealthCache())
-  }, [])
+    if (!proxies.length) return
+    setIPHealthMap(prev => recentIpHealth(proxies, prev))
+  }, [proxies])
 
   useEffect(() => {
     writeIPHealthCache(ipHealthMap)
+    // 只在最早的检测记录过期时重新计算，避免定时反复读写整池的原始检测数据。
+    let oldest = Infinity
+    for (const record of Object.values(ipHealthMap)) {
+      const timestamp = Date.parse(record.updatedAt)
+      if (Number.isFinite(timestamp)) oldest = Math.min(oldest, timestamp)
+    }
+    if (!Number.isFinite(oldest)) return
+    const delay = Math.max(0, oldest + PROXY_IP_HEALTH_RESULT_MAX_AGE_MS - Date.now() + 1)
+    const timer = window.setTimeout(() => {
+      const cutoff = Date.now() - PROXY_IP_HEALTH_RESULT_MAX_AGE_MS
+      setIPHealthMap(prev => Object.fromEntries(Object.entries(prev).filter(([, entry]) => Date.parse(entry.updatedAt) >= cutoff)))
+    }, delay)
+    return () => window.clearTimeout(timer)
   }, [ipHealthMap])
 
   useEffect(() => {
@@ -252,7 +267,6 @@ export function useProxyChecks({ proxies }: UseProxyChecksOptions) {
     ipHealthDetailOpen,
     setIPHealthDetailOpen,
     currentIPHealthDetail,
-    setIPHealthMap,
     handleTestOne,
     handleTestAll,
     handleWarmupOne,

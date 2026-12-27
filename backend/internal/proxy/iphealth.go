@@ -78,7 +78,36 @@ func FetchIPHealthInfo(
 		return meta, fmt.Errorf("创建 IP 健康检测客户端失败（source=%s）: %w", source, err)
 	}
 	defer releaseClient()
+	return requestIPHealth(client, targetURL, source, parser, meta)
+}
 
+// FetchLaunchIPHealth probes the exact endpoint already acquired by the launch
+// stack. Resolving a group again here could select a different exit.
+func FetchLaunchIPHealth(endpoint string, cfg IPHealthConfig) (map[string]interface{}, error) {
+	u, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "socks5" && u.Scheme != "socks5h") {
+		return nil, fmt.Errorf("启动代理地址不可用于 IP 检测")
+	}
+	target := strings.TrimSpace(cfg.URL)
+	if target == "" {
+		target = DefaultIPHealthURL
+	}
+	// Launch preparation holds the instance manager lock. Bound the additional wait.
+	if cfg.Timeout <= 0 || cfg.Timeout > 3*time.Second {
+		cfg.Timeout = 3 * time.Second
+	}
+	client := &http.Client{
+		Transport: &http.Transport{Proxy: http.ProxyURL(u)},
+		Timeout:   cfg.Timeout,
+	}
+	defer client.CloseIdleConnections()
+	source, parser := resolveIPHealthSource(&cfg, target), resolveIPHealthParser(cfg.Parser)
+	return requestIPHealth(client, target, source, parser, map[string]interface{}{
+		"_source": source, "_targetUrl": target, "_parser": parser,
+	})
+}
+
+func requestIPHealth(client *http.Client, targetURL, source, parser string, meta map[string]interface{}) (map[string]interface{}, error) {
 	req, err := http.NewRequest(http.MethodGet, targetURL, nil)
 	if err != nil {
 		meta["error"] = err.Error()
@@ -94,7 +123,7 @@ func FetchIPHealthInfo(
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		meta["error"] = err.Error()
 		return meta, fmt.Errorf("读取 IP 健康检测响应失败（source=%s）: %w", source, err)
@@ -109,7 +138,7 @@ func FetchIPHealthInfo(
 		return meta, fmt.Errorf("IP 健康检测 HTTP %d（source=%s）: %s", resp.StatusCode, source, snippet)
 	}
 
-	result, err := parseIPHealthBody(body, cfg.Parser)
+	result, err := parseIPHealthBody(body, parser)
 	if err != nil {
 		snippet := bodySnippet(body, 180)
 		meta["error"] = err.Error()
@@ -141,6 +170,9 @@ func parseIPHealthBody(body []byte, parser string) (map[string]interface{}, erro
 	var result map[string]interface{}
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, err
+	}
+	if result == nil {
+		return nil, fmt.Errorf("IP 健康检测响应为空")
 	}
 	return result, nil
 }

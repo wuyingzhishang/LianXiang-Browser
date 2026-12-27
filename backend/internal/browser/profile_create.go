@@ -48,6 +48,8 @@ func (m *Manager) Create(input ProfileInput) (*Profile, error) {
 		ProxyId:            resolvedProxy.ProxyId,
 		ProxyConfig:        resolvedProxy.ProxyConfig,
 		ProxyGroupName:     resolvedProxy.ProxyGroupName,
+		AutoProxyLocale:    input.AutoProxyLocale,
+		ProxyExclusive:     input.ProxyExclusive,
 		MemoryLimitMB:      normalizeMemoryLimitMB(input.MemoryLimitMB),
 		LaunchArgs:         input.LaunchArgs,
 		Tags:               input.Tags,

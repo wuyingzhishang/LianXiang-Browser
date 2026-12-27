@@ -197,6 +197,8 @@ func (a *App) migrateToSQLite() error {
 					ProxyMode:          pc.ProxyMode,
 					ProxyId:            pc.ProxyId,
 					ProxyConfig:        pc.ProxyConfig,
+					AutoProxyLocale:    pc.AutoProxyLocale,
+					ProxyExclusive:     pc.ProxyExclusive,
 					ProxyGroupName:     pc.ProxyGroupName,
 					ProxyBindSourceID:  pc.ProxyBindSourceID,
 					ProxyBindSourceURL: pc.ProxyBindSourceURL,

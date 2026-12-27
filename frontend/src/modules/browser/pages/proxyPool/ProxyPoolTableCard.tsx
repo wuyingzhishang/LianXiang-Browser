@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { MoreHorizontal, Pencil, Wifi } from 'lucide-react'
+import { AlertTriangle, MoreHorizontal, Pencil, Wifi } from 'lucide-react'
 
-import { Button, Card, Input, Table } from '../../../../shared/components'
+import { Button, Card, Input, Modal, Table } from '../../../../shared/components'
 import type { SortOrder, TableColumn } from '../../../../shared/components/Table'
 import type { ProxyIPHealthResult } from '../../types'
 
 import { BUILTIN_PROXY_IDS, isSelectableProxyDisplay, sourceHostLabel, type ProxyDisplayInfo } from './helpers'
 import { BrowserEditSelect } from '../../components/BrowserEditSelect'
+import type { findExitIpConflicts } from './proxyExitIp'
 
 interface ProxyPoolTableCardProps {
   allFilteredSelected: boolean
@@ -19,6 +20,7 @@ interface ProxyPoolTableCardProps {
   groups: string[]
   virtualGroupOptions: Array<{ value: string; label: string }>
   ipHealthMap: Record<string, ProxyIPHealthResult>
+  exitIpConflicts: ReturnType<typeof findExitIpConflicts>
   loading: boolean
   onCheckOneIPHealth: (record: ProxyDisplayInfo) => void
   onClearFilters: () => void
@@ -60,6 +62,7 @@ export function ProxyPoolTableCard({
   groups,
   virtualGroupOptions,
   ipHealthMap,
+  exitIpConflicts,
   loading,
   onCheckOneIPHealth,
   onClearFilters,
@@ -92,6 +95,9 @@ export function ProxyPoolTableCard({
   const hasActiveFilters = filterProtocol !== 'all' || !!filterKeyword || filterGroup !== 'all' || filterAvailableOnly
   const [openMoreProxyId, setOpenMoreProxyId] = useState<string | null>(null)
   const [moreMenuPlacement, setMoreMenuPlacement] = useState<'up' | 'down'>('down')
+  const [selectedExit, setSelectedExit] = useState<string | null>(null)
+  const conflictGroups = selectedExit === null ? [] : [...exitIpConflicts.groups.values()]
+    .filter(group => !selectedExit || group.ip === selectedExit)
 
   useEffect(() => {
     const closeMoreMenu = () => {
@@ -164,10 +170,24 @@ export function ProxyPoolTableCard({
     }
 
     const location = [result.country, result.region, result.city].filter(Boolean).join(' / ')
+    const conflict = exitIpConflicts.byProxy.get(record.proxyId)
     return (
       <div className="flex items-center gap-2 min-w-0">
         <div className="min-w-0">
-          <div className="text-xs text-[var(--color-text-primary)] truncate">{result.ip || '-'}</div>
+          <div className="flex items-center gap-1 text-xs text-[var(--color-text-primary)]">
+            <span className="truncate" title={result.ip}>{result.ip || '-'}</span>
+            {conflict && (
+              <button
+                type="button"
+                aria-label={`查看 ${conflict.ip} 的重复出口详情`}
+                onClick={event => { event.stopPropagation(); setSelectedExit(conflict.ip) }}
+                className="inline-flex shrink-0 items-center gap-1 rounded bg-[var(--color-warning)]/15 px-1.5 py-0.5 hover:underline"
+              >
+                <AlertTriangle className="size-3 text-[var(--color-warning)]" aria-hidden />
+                出口重复
+              </button>
+            )}
+          </div>
           <div className="text-[11px] text-[var(--color-text-muted)] truncate">
             {`fraud ${result.fraudScore} | ${result.isResidential ? '住宅' : '机房'}${location ? ` | ${location}` : ''}`}
           </div>
@@ -382,6 +402,7 @@ export function ProxyPoolTableCard({
   ], [
     checkingIPHealthIds,
     ipHealthMap,
+    exitIpConflicts,
     latencyMap,
     latencyEngineMap,
     onCheckOneIPHealth,
@@ -444,6 +465,14 @@ export function ProxyPoolTableCard({
           只展示可用
         </label>
         <div className="flex-1" />
+        <div role="status">
+          {exitIpConflicts.groups.size > 0 && (
+            <Button size="sm" variant="secondary" onClick={() => setSelectedExit('')}>
+              <AlertTriangle className="size-3.5 text-[var(--color-warning)]" aria-hidden />
+              全池 {exitIpConflicts.groups.size} 个出口 IP 重复
+            </Button>
+          )}
+        </div>
         {data.some(isSelectableProxyDisplay) && (
           <label className="flex items-center gap-1.5 text-sm text-[var(--color-text-muted)] cursor-pointer select-none">
             <input
@@ -481,6 +510,42 @@ export function ProxyPoolTableCard({
         resizableColumns
         storageKey="proxy_pool_column_widths"
       />
+      <Modal
+        open={selectedExit !== null}
+        onClose={() => setSelectedExit(null)}
+        title="重复出口 IP"
+        width="640px"
+      >
+        <p className="text-xs leading-5 text-[var(--color-text-secondary)]">
+          按全池最近 12 小时的 IP 健康检测结果统计。运行中实例按实际节点计入，未运行实例仅计固定节点绑定。出口可能变化，可重新检测。
+        </p>
+        {conflictGroups.length === 0 && (
+          <p className="pt-4 text-sm text-[var(--color-text-muted)]">当前检测记录中已无匹配的重复出口。</p>
+        )}
+        {conflictGroups.map(group => (
+          <section key={group.ip} className="pt-4 text-sm text-[var(--color-text-primary)]">
+            <h4 className="flex flex-wrap items-baseline gap-x-3 border-b border-[var(--color-border)] pb-2">
+              <span className="font-mono font-semibold break-all">{group.ip}</span>
+              <span className="text-xs text-[var(--color-text-secondary)]">{group.nodes.length} 个节点 · {group.profileCount} 个关联实例</span>
+            </h4>
+            <ul className="divide-y divide-[var(--color-border)]">
+              {group.nodes.map(node => (
+                <li key={node.id} className="space-y-1 py-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="break-all">{node.name}</span>
+                    <time className="text-xs text-[var(--color-text-muted)]" dateTime={node.updatedAt}>
+                      {new Date(node.updatedAt).toLocaleString('zh-CN')} 检测
+                    </time>
+                  </div>
+                  <div className="break-all text-xs leading-5 text-[var(--color-text-secondary)]">
+                    {node.profiles.length ? `关联实例　${node.profiles.join('、')}` : '无关联实例'}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </Modal>
     </Card>
   )
 }

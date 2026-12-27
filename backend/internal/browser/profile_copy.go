@@ -1,8 +1,8 @@
 package browser
 
 import (
-	"lianxiang-browser/backend/internal/logger"
 	"fmt"
+	"lianxiang-browser/backend/internal/logger"
 	"regexp"
 	"strings"
 	"time"
@@ -112,6 +112,7 @@ func (m *Manager) copyProfile(profileId string, newName string, fingerprintResol
 		ProxyBindSourceURL: proxyBindSourceURL,
 		ProxyBindName:      proxyBindName,
 		ProxyBindUpdatedAt: proxyBindUpdatedAt,
+		AutoProxyLocale:    src.AutoProxyLocale,
 		MemoryLimitMB:      normalizeMemoryLimitMB(src.MemoryLimitMB),
 		LaunchArgs:         append([]string{}, src.LaunchArgs...),
 		Tags:               append([]string{}, src.Tags...),

@@ -1,9 +1,9 @@
 package browser
 
 import (
-	"lianxiang-browser/backend/internal/logger"
 	"errors"
 	"fmt"
+	"lianxiang-browser/backend/internal/logger"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,6 +111,9 @@ func (m *Manager) Restore(profileId string) (*Profile, error) {
 	}
 	if strings.TrimSpace(profile.DeletedAt) == "" {
 		return nil, fmt.Errorf("实例不在回收站")
+	}
+	if err := m.validateProfileBindingLocked(profile); err != nil {
+		return nil, err
 	}
 	if err := m.ProfileDAO.Restore(profileId); err != nil {
 		return nil, err

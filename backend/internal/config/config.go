@@ -221,10 +221,10 @@ type BackupScheduleConfig struct {
 }
 
 type AppConfig struct {
-	Name            string       `yaml:"name"`
-	Window          WindowConfig `yaml:"window"`
-	CustomDataDir   string       `yaml:"custom_data_dir,omitempty"`
-	UseCustomDataDir bool        `yaml:"use_custom_data_dir,omitempty"`
+	Name             string       `yaml:"name"`
+	Window           WindowConfig `yaml:"window"`
+	CustomDataDir    string       `yaml:"custom_data_dir,omitempty"`
+	UseCustomDataDir bool         `yaml:"use_custom_data_dir,omitempty"`
 }
 
 type WindowConfig struct {
@@ -363,6 +363,8 @@ type BrowserProfileConfig struct {
 	ProxyBindSourceURL string   `yaml:"proxy_bind_source_url,omitempty" json:"proxyBindSourceUrl,omitempty"`
 	ProxyBindName      string   `yaml:"proxy_bind_name,omitempty" json:"proxyBindName,omitempty"`
 	ProxyBindUpdatedAt string   `yaml:"proxy_bind_updated_at,omitempty" json:"proxyBindUpdatedAt,omitempty"`
+	AutoProxyLocale    bool     `yaml:"auto_proxy_locale,omitempty" json:"autoProxyLocale,omitempty"`
+	ProxyExclusive     bool     `yaml:"proxy_exclusive,omitempty" json:"proxyExclusive,omitempty"`
 	MemoryLimitMB      int      `yaml:"memory_limit_mb,omitempty" json:"memoryLimitMb,omitempty"`
 	LaunchArgs         []string `yaml:"launch_args" json:"launchArgs"`
 	Tags               []string `yaml:"tags" json:"tags"`

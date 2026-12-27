@@ -19,6 +19,7 @@ const RESTORE_LAST_SESSION_OPTIONS = [
   { value: 'disabled', label: '关闭：不恢复历史标签' },
 ]
 type ProxySourceMode = 'fixed' | 'dynamic' | 'local'
+type ProxyBindingHint = { proxyId: string; activeId: string; name: string; exclusive: boolean }
 type BrowserProfileEditForm = BrowserProfileInput & { lastLaunchArgs?: string[] }
 
 function normalizeLaunchArgs(args: string[]): string[] {
@@ -312,6 +313,8 @@ export function BrowserEditPage() {
     proxyId: directProxyID,
     proxyConfig: '',
     proxyGroupName: '',
+    autoProxyLocale: false,
+    proxyExclusive: false,
     memoryLimitMb: 0,
     launchArgs: [],
     lastLaunchArgs: [],
@@ -321,6 +324,7 @@ export function BrowserEditPage() {
   })
   const [cores, setCores] = useState<BrowserCore[]>([])
   const [proxies, setProxies] = useState<BrowserProxy[]>([])
+  const [otherBindings, setOtherBindings] = useState<ProxyBindingHint[]>([])
   const [proxyVirtualGroups, setProxyVirtualGroups] = useState<BrowserProxyVirtualGroup[]>([])
   const [groups, setGroups] = useState<BrowserGroup[]>([])
   const [launchArgsText, setLaunchArgsText] = useState('')
@@ -344,13 +348,14 @@ export function BrowserEditPage() {
 
   useEffect(() => {
     const loadData = async () => {
-      const [coreList, proxyList, proxyVirtualGroupList, tagList, groupList, settings] = await Promise.all([
+      const [coreList, proxyList, proxyVirtualGroupList, tagList, groupList, settings, list] = await Promise.all([
         fetchBrowserCores(),
         fetchBrowserProxies(),
         fetchBrowserProxyVirtualGroups(),
         fetchAllTags(),
         fetchGroups(),
         fetchBrowserSettings(),
+        fetchBrowserProfiles(),
       ])
       const resolvedDefaultLaunchArgs = resolveDefaultLaunchArgs(settings.defaultLaunchArgs || [])
       setCores(coreList)
@@ -358,6 +363,14 @@ export function BrowserEditPage() {
       setProxyVirtualGroups(proxyVirtualGroupList)
       setAllTags(tagList)
       setGroups(groupList)
+      setOtherBindings(list
+        .filter(item => item.profileId !== id && !item.deletedAt)
+        .map(item => ({
+          proxyId: !item.proxyMode || item.proxyMode === 'fixed' ? (item.proxyId || '').trim().toLowerCase() : '',
+          activeId: item.running ? (item.activeProxyId || '').trim().toLowerCase() : '',
+          name: item.profileName || item.profileId,
+          exclusive: !!item.proxyExclusive,
+        })))
 
       if (isCreate) {
         const resolved = resolvePoolProxySelection('', '', proxyList, undefined, true)
@@ -374,7 +387,6 @@ export function BrowserEditPage() {
         setLaunchArgsText(resolvedDefaultLaunchArgs.join('\n'))
         return
       }
-      const list = await fetchBrowserProfiles()
       const current = list.find(item => item.profileId === id)
       if (!current) return
       const currentLaunchArgs = normalizeLaunchArgs(current.launchArgs)
@@ -394,6 +406,8 @@ export function BrowserEditPage() {
         proxyId: resolvedProxy.proxyId,
         proxyConfig: resolvedProxy.proxyConfig,
         proxyGroupName: resolvedProxy.proxyGroupName,
+        autoProxyLocale: !!current.autoProxyLocale,
+        proxyExclusive: !!current.proxyExclusive,
         memoryLimitMb: current.memoryLimitMb || 0,
         launchArgs: currentLaunchArgs,
         lastLaunchArgs: current.lastLaunchArgs || [],
@@ -420,6 +434,13 @@ export function BrowserEditPage() {
   }, [proxyVirtualGroups, proxies])
 
   const fingerprintArgsKey = formData.fingerprintArgs.join('\n')
+  const fixedNodeId = proxyMode === 'fixed' && formData.proxyId !== directProxyID
+    && proxies.some(node => node.proxyId === formData.proxyId && node.proxyConfig?.trim().toLowerCase() !== 'direct://')
+    && !proxyVirtualGroups.some(group => group.groupId === formData.proxyId)
+    ? formData.proxyId.trim().toLowerCase() : ''
+  const bindings = useMemo(() => fixedNodeId ? otherBindings.filter(item => item.proxyId === fixedNodeId) : [], [fixedNodeId, otherBindings])
+  const exclusiveOwner = bindings.find(item => item.exclusive)
+  const activeUser = fixedNodeId && otherBindings.find(item => item.activeId === fixedNodeId && item.proxyId !== fixedNodeId)
 
   useEffect(() => {
     let cancelled = false
@@ -435,7 +456,7 @@ export function BrowserEditPage() {
     return () => { cancelled = true }
   }, [id, isCreate, formData.coreId, fingerprintArgsKey])
 
-  const handleChange = (field: keyof BrowserProfileInput, value: string | string[] | number) => {
+  const handleChange = (field: keyof BrowserProfileInput, value: string | string[] | number | boolean) => {
     setIsDirty(true)
     setFormData(prev => {
       if (field === 'proxyId') {
@@ -478,6 +499,8 @@ export function BrowserEditPage() {
       proxyId: resolvedProxyId,
       proxyConfig: resolvedProxyConfig,
       proxyGroupName: proxyMode === 'dynamic' ? (formData.proxyGroupName || '').trim() : '',
+      autoProxyLocale: !!formData.autoProxyLocale && resolvedProxyId !== directProxyID,
+      proxyExclusive: !!formData.proxyExclusive && !!fixedNodeId,
       memoryLimitMb: Math.max(0, Math.floor(Number(formData.memoryLimitMb) || 0)),
       launchArgs: normalizeLaunchArgs(launchArgsText.split('\n')),
     }
@@ -815,6 +838,44 @@ export function BrowserEditPage() {
             </FormItem>
           )}
         </div>
+        {fixedNodeId && (
+          <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-primary)]"
+              checked={!!formData.proxyExclusive}
+              onChange={event => handleChange('proxyExclusive', event.target.checked)}
+            />
+            <span>
+              独占此代理节点
+              <span className="mt-1 block break-words text-xs text-[var(--color-text-muted)]" role="status">
+                {exclusiveOwner
+                  ? `实例「${exclusiveOwner.name}」已独占该节点，请选择其他节点。`
+                  : bindings.length
+                    ? `${bindings.length} 个其他实例已绑定此节点（${bindings.slice(0, 3).map(item => item.name).join('、')}${bindings.length > 3 ? '等' : ''}）。${formData.proxyExclusive ? '请先解除其他绑定或关闭独占。' : '当前允许共享。'}`
+                    : activeUser
+                      ? `实例「${activeUser.name}」正在使用该节点，请先停止该实例再开启独占。`
+                      : '开启后，其他实例不能绑定该节点，分组启动时会跳过它。不同节点仍可能共用出口 IP。'}
+              </span>
+            </span>
+          </label>
+        )}
+        {(proxyMode !== 'fixed' || (formData.proxyId && formData.proxyId !== directProxyID)) && (
+          <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-primary)]"
+              checked={!!formData.autoProxyLocale}
+              onChange={event => handleChange('autoProxyLocale', event.target.checked)}
+            />
+            <span>
+              启动时按出口 IP 匹配语言和时区
+              <span className="mt-1 block text-xs text-[var(--color-text-muted)]">
+                每次启动通过实际代理查询 IP 健康服务。仅本次生效，检测失败时沿用手动设置。
+              </span>
+            </span>
+          </label>
+        )}
         {proxyMode === 'dynamic' && (
           <p className="mt-2 text-xs text-[var(--color-text-muted)]">
             {selectedVirtualProxyGroup

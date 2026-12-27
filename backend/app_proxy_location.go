@@ -47,6 +47,14 @@ var countryLocaleDefaults = map[string]ProxyLocationOption{
 	"RU": {Label: "俄罗斯", Timezone: "Europe/Moscow", Lang: "ru-RU"},
 	"BR": {Label: "巴西", Timezone: "America/Sao_Paulo", Lang: "pt-BR"},
 	"IN": {Label: "印度", Timezone: "Asia/Kolkata", Lang: "en-IN"},
+	"IT": {Label: "意大利", Timezone: "Europe/Rome", Lang: "it-IT"},
+	"ES": {Label: "西班牙", Timezone: "Europe/Madrid", Lang: "es-ES"},
+	"MX": {Label: "墨西哥", Timezone: "America/Mexico_City", Lang: "es-MX"},
+	"TH": {Label: "泰国", Timezone: "Asia/Bangkok", Lang: "th-TH"},
+	"VN": {Label: "越南", Timezone: "Asia/Ho_Chi_Minh", Lang: "vi-VN"},
+	"ID": {Label: "印度尼西亚", Timezone: "Asia/Jakarta", Lang: "id-ID"},
+	"MY": {Label: "马来西亚", Timezone: "Asia/Kuala_Lumpur", Lang: "ms-MY"},
+	"PH": {Label: "菲律宾", Timezone: "Asia/Manila", Lang: "en-PH"},
 }
 
 var cityTimezoneDefaults = map[string]string{
@@ -104,6 +112,9 @@ func (a *App) cachedProxyIPHealthResult(proxyId string) (ProxyIPHealthResult, bo
 func buildProxyLocationResolveResult(proxyId string, health ProxyIPHealthResult, source string, resolvedAt string) ProxyLocationResolveResult {
 	countryCode := resolveProxyLocationCountryCode(health)
 	option := resolveProxyLocationOption(countryCode, health.Country, health.City)
+	if tz := reportedTimezone(health.RawData); tz != "" {
+		option.Timezone = tz
+	}
 	ok := health.Ok && option.Timezone != "" && option.Lang != ""
 	result := ProxyLocationResolveResult{
 		ProxyId:    proxyId,
@@ -144,7 +155,7 @@ func resolveProxyLocationOption(countryCode string, country string, city string)
 
 func resolveProxyLocationCountryCode(health ProxyIPHealthResult) string {
 	if health.RawData != nil {
-		for _, key := range []string{"countryCode", "country_code", "countryISO", "country_iso_code", "cc"} {
+		for _, key := range []string{"countryCode", "country_code", "countryISO", "country_iso_code", "cc", "loc"} {
 			if code := normalizeCountryCode(mapString(health.RawData, key)); code != "" {
 				return code
 			}
@@ -156,6 +167,9 @@ func resolveProxyLocationCountryCode(health ProxyIPHealthResult) string {
 func normalizeCountryCode(country string) string {
 	value := strings.TrimSpace(country)
 	upper := strings.ToUpper(value)
+	if upper == "UK" {
+		return "GB"
+	}
 	if len(upper) == 2 {
 		return upper
 	}
@@ -192,6 +206,22 @@ func normalizeCountryCode(country string) string {
 		return "BR"
 	case "india", "印度":
 		return "IN"
+	case "italy", "意大利":
+		return "IT"
+	case "spain", "西班牙":
+		return "ES"
+	case "mexico", "墨西哥":
+		return "MX"
+	case "thailand", "泰国":
+		return "TH"
+	case "vietnam", "viet nam", "越南":
+		return "VN"
+	case "indonesia", "印度尼西亚":
+		return "ID"
+	case "malaysia", "马来西亚":
+		return "MY"
+	case "philippines", "菲律宾":
+		return "PH"
 	default:
 		return upper
 	}

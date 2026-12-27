@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"lianxiang-browser/backend/internal/browser"
 	"lianxiang-browser/backend/internal/logger"
 	"time"
 )
@@ -23,7 +22,11 @@ func (a *App) reconcileProfileProxyBindings() {
 	reboundCount := 0
 	proxies := a.browserMgr.ProxyCatalog()
 	for _, profile := range a.browserMgr.Profiles {
-		changed, boundInPool, mode := browser.ResolveProfileProxyBindingIn(profile, proxies)
+		changed, boundInPool, mode, err := a.browserMgr.RelinkProfileProxyLocked(profile, proxies)
+		if err != nil {
+			log.Warn("代理重关联存在绑定冲突，保留原配置", logger.F("profile_id", profile.ProfileId), logger.F("error", err.Error()))
+			continue
+		}
 		if changed {
 			profile.UpdatedAt = time.Now().Format(time.RFC3339)
 			changedCount++

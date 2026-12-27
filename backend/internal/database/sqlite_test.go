@@ -6,6 +6,37 @@ import (
 	"testing"
 )
 
+func TestMigrateExistingSharedProxyProfiles(t *testing.T) {
+	db, err := NewDB(filepath.Join(t.TempDir(), "existing.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.conn.Exec("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, desc TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations {
+		if m.version > 33 {
+			break
+		}
+		if err := db.applyMigration(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.conn.Exec(`INSERT INTO browser_profiles(profile_id,profile_name,user_data_dir,proxy_id,created_at,updated_at)
+		VALUES ('a','A','a','node','',''),('b','B','b','node','','')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := db.conn.QueryRow(`SELECT COUNT(*) FROM browser_profiles WHERE proxy_id='node'
+		AND auto_proxy_locale=0 AND proxy_exclusive=0`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("shared proxy defaults after upgrade: count=%d err=%v", count, err)
+	}
+}
+
 func TestMigrateClearsLegacyPluginDefaultInstallFlags(t *testing.T) {
 	db, err := NewDB(filepath.Join(t.TempDir(), "database.db"))
 	if err != nil {

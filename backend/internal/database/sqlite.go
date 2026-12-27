@@ -421,9 +421,17 @@ var migrations = []migration{
 			)`,
 		},
 	},
+	{
+		version: 34,
+		desc:    "实例启动时匹配代理地区与固定代理独占",
+		stmts: []string{
+			`ALTER TABLE browser_profiles ADD COLUMN auto_proxy_locale INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE browser_profiles ADD COLUMN proxy_exclusive INTEGER NOT NULL DEFAULT 0`,
+		},
+	},
 	// ── 新版本在此追加，格式：
 	// {
-	//     version: 34,
+	//     version: 35,
 	//     desc:    "描述本次变更",
 	//     stmts: []string{
 	//         `ALTER TABLE xxx ADD COLUMN yyy TEXT NOT NULL DEFAULT ''`,

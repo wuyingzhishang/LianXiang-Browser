@@ -60,6 +60,7 @@ func browserInstanceEventPayload(profile *BrowserProfile, reused bool) map[strin
 		"pid":              profile.Pid,
 		"reused":           reused,
 		"running":          profile.Running,
+		"activeProxyId":    profile.ActiveProxyID,
 		"runtimeWarning":   profile.RuntimeWarning,
 		"windowMarkerCode": profile.WindowMarkerCode,
 	}

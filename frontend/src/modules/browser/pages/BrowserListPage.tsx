@@ -203,6 +203,7 @@ export function BrowserListPage() {
     setBatchLoading(true)
     let success = 0, pending = 0, failed = 0, skipped = 0
     const pendingMessages: string[] = []
+    const startupWarnings: string[] = []
     const failureMessages: string[] = []
     for (const id of ids) {
       const profile = profiles.find(p => p.profileId === id)
@@ -226,6 +227,7 @@ export function BrowserListPage() {
           failureMessages.push(`${profile.profileName}：调试端口无效，实例不可操作。`)
         } else {
           success++
+          if (startedProfile.runtimeWarning) startupWarnings.push(`${profile.profileName}：${startedProfile.runtimeWarning}`)
         }
       } catch (error: any) {
         const feedback = resolveActionFeedback(error, '实例启动失败')
@@ -253,6 +255,9 @@ export function BrowserListPage() {
       toast.success(`批量启动完成：${summary.join('，')}`)
     } else {
       toast.info(`没有可启动的实例${skipped > 0 ? `，跳过 ${skipped}` : ''}`)
+    }
+    if (startupWarnings.length > 0) {
+      toast.warning(`${startupWarnings.length} 个实例已启动并有提示\n${startupWarnings.slice(0, 3).join('\n')}`)
     }
     if (pendingMessages.length > 0) {
       const preview = pendingMessages.slice(0, 3)
@@ -594,6 +599,10 @@ export function BrowserListPage() {
         proxyGroupName: profile.proxyMode === 'dynamic' ? profile.proxyGroupName : undefined,
         proxyId: proxy.proxyId,
         proxyConfig: '',
+        restoreLastSession: profile.restoreLastSession,
+        autoProxyLocale: !!profile.autoProxyLocale && proxy.proxyId !== directProxyID,
+        proxyExclusive: !!profile.proxyExclusive && proxy.proxyId !== directProxyID
+          && !proxyVirtualGroups.some(group => group.groupId === proxy.proxyId),
         memoryLimitMb: profile.memoryLimitMb || 0,
         launchArgs: profile.launchArgs,
         tags: profile.tags,
@@ -603,7 +612,7 @@ export function BrowserListPage() {
       mergeProfileState(updated || { ...profile, proxyId: proxy.proxyId, proxyConfig: '' })
       toast.success('代理已切换')
     } catch (error: any) {
-      toast.error(error?.message || '切换代理失败')
+      toast.error(typeof error === 'string' ? error : error?.message || '切换代理失败')
     }
   }
 

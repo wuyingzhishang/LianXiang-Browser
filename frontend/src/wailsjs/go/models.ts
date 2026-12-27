@@ -2025,6 +2025,8 @@ export namespace browser {
 	    proxyBindSourceUrl: string;
 	    proxyBindName: string;
 	    proxyBindUpdatedAt: string;
+	    autoProxyLocale: boolean;
+	    proxyExclusive: boolean;
 	    memoryLimitMb: number;
 	    launchArgs: string[];
 	    lastLaunchArgs: string[];
@@ -2034,6 +2036,7 @@ export namespace browser {
 	    launchCode: string;
 	    windowMarkerCode?: string;
 	    running: boolean;
+	    activeProxyId?: string;
 	    debugPort: number;
 	    debugReady: boolean;
 	    pid: number;
@@ -2065,6 +2068,8 @@ export namespace browser {
 	        this.proxyBindSourceUrl = source["proxyBindSourceUrl"];
 	        this.proxyBindName = source["proxyBindName"];
 	        this.proxyBindUpdatedAt = source["proxyBindUpdatedAt"];
+	        this.autoProxyLocale = source["autoProxyLocale"];
+	        this.proxyExclusive = source["proxyExclusive"];
 	        this.memoryLimitMb = source["memoryLimitMb"];
 	        this.launchArgs = source["launchArgs"];
 	        this.lastLaunchArgs = source["lastLaunchArgs"];
@@ -2074,6 +2079,7 @@ export namespace browser {
 	        this.launchCode = source["launchCode"];
 	        this.windowMarkerCode = source["windowMarkerCode"];
 	        this.running = source["running"];
+	        this.activeProxyId = source["activeProxyId"];
 	        this.debugPort = source["debugPort"];
 	        this.debugReady = source["debugReady"];
 	        this.pid = source["pid"];
@@ -2128,6 +2134,8 @@ export namespace browser {
 	    proxyId: string;
 	    proxyConfig: string;
 	    proxyGroupName: string;
+	    autoProxyLocale: boolean;
+	    proxyExclusive: boolean;
 	    memoryLimitMb: number;
 	    launchArgs: string[];
 	    tags: string[];
@@ -2149,6 +2157,8 @@ export namespace browser {
 	        this.proxyId = source["proxyId"];
 	        this.proxyConfig = source["proxyConfig"];
 	        this.proxyGroupName = source["proxyGroupName"];
+	        this.autoProxyLocale = source["autoProxyLocale"];
+	        this.proxyExclusive = source["proxyExclusive"];
 	        this.memoryLimitMb = source["memoryLimitMb"];
 	        this.launchArgs = source["launchArgs"];
 	        this.tags = source["tags"];

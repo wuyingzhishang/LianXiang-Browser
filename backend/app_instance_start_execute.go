@@ -65,6 +65,7 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 	for attempt := 1; attempt <= plan.maxStartAttempts; attempt++ {
 		stableDebugPort, readyErr := waitBrowserDebugPortStable(plan.assignedDebugPort, plan.userDataDir, plan.startReadyTimeout, plan.startStableWindow, monitor)
 		if readyErr == nil {
+			profile.ActiveProxyID = plan.acquiredProxyBridge.ProxyID
 			a.markProfileRunningLocked(input.ProfileID, profile, cmd, cmd.Process.Pid, stableDebugPort, true, joinBrowserStartWarnings(profile.RuntimeWarning, plan.extensionWarning))
 			a.setBrowserProcessMonitorLocked(input.ProfileID, monitor)
 			if plan.acquiredProxyBridge.valid() {
@@ -154,6 +155,7 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 	pendingAttach := shouldKeepBrowserRunningPendingDebugReady(plan.assignedDebugPort, monitor)
 	if pendingAttach {
 		runtimeWarning := joinBrowserStartWarnings(profile.RuntimeWarning, browserDebugPendingWarning(plan.totalReadyTimeout), plan.extensionWarning)
+		profile.ActiveProxyID = plan.acquiredProxyBridge.ProxyID
 		a.markProfileRunningLocked(input.ProfileID, profile, cmd, cmd.Process.Pid, plan.assignedDebugPort, false, runtimeWarning)
 		a.setBrowserProcessMonitorLocked(input.ProfileID, monitor)
 		if len(plan.deferredStartTargets) > 0 {

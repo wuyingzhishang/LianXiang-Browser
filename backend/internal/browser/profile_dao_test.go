@@ -23,6 +23,7 @@ func TestSQLiteProfileDAOPersistsMemoryLimitMB(t *testing.T) {
 		ProfileName:     "memory limit",
 		ProxyMode:       ProxyModeDynamic,
 		ProxyGroupName:  " mobile ",
+		AutoProxyLocale: true,
 		MemoryLimitMB:   768,
 		FingerprintArgs: []string{},
 		LaunchArgs:      []string{},
@@ -39,6 +40,9 @@ func TestSQLiteProfileDAOPersistsMemoryLimitMB(t *testing.T) {
 	stored, err := dao.GetById(profile.ProfileId)
 	if err != nil {
 		t.Fatalf("GetById returned error: %v", err)
+	}
+	if !stored.AutoProxyLocale || stored.ProxyExclusive {
+		t.Fatal("proxy policy did not survive profile storage")
 	}
 	if stored.MemoryLimitMB != profile.MemoryLimitMB {
 		t.Fatalf("MemoryLimitMB = %d, want %d", stored.MemoryLimitMB, profile.MemoryLimitMB)

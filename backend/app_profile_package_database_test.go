@@ -38,6 +38,8 @@ func TestProfilePackageDatabaseRoundTripSelectedProfile(t *testing.T) {
 		ProxyId:         proxyID,
 		ProxyConfig:     "http://source-proxy:8080",
 		ProxyBindName:   "源代理",
+		AutoProxyLocale: true,
+		ProxyExclusive:  true,
 		GroupId:         groupID,
 		FingerprintArgs: []string{"--fingerprint-platform=Windows"},
 		LaunchArgs:      []string{"--start-maximized"},
@@ -98,7 +100,7 @@ func TestProfilePackageDatabaseRoundTripSelectedProfile(t *testing.T) {
 	if stored.GroupId == "" || stored.CoreId == "" || stored.ProxyId == "" {
 		t.Fatalf("profile references were lost: %#v", stored)
 	}
-	if stored.ProfileName != "源实例" || stored.ProxyConfig != "http://source-proxy:8080" {
+	if stored.ProfileName != "源实例" || stored.ProxyConfig != "http://source-proxy:8080" || !stored.AutoProxyLocale || !stored.ProxyExclusive {
 		t.Fatalf("imported profile fields lost: %#v", stored)
 	}
 	if _, err := browser.NewSQLiteProfileDAO(targetDB.GetConn()).GetById("other-profile"); err != nil {
@@ -630,6 +632,36 @@ func insertProfilePackageDatabaseFixtures(t *testing.T, conn *sql.DB, profile br
 
 // 导入包缺少代理记录时必须保留原代理绑定：清空后会变成「ID 与配置双空」实例，
 // 早期版本还会在启动时直接落到直连（暴露真实 IP）。
+func TestProfilePackageExclusiveConflictRollsBack(t *testing.T) {
+	root := t.TempDir()
+	app := NewApp(root)
+	app.db = newProfilePackageDatabase(t, root)
+	app.browserMgr = browser.NewManager(config.DefaultConfig(), root)
+	conn := app.db.GetConn()
+	if _, err := conn.Exec(`INSERT INTO browser_profiles (profile_id,profile_name,user_data_dir,proxy_id,proxy_exclusive,created_at,updated_at)
+		VALUES ('owner','owner','owner','node',1,'','')`); err != nil {
+		t.Fatal(err)
+	}
+	profiles := []preparedProfilePackageImport{{Profile: browser.Profile{
+		ProfileId: "new", ProfileName: "new", UserDataDir: "new", ProxyId: "NODE",
+	}}}
+	if err := app.restoreLegacyProfilePackageDatabase(profiles); err == nil || !strings.Contains(err.Error(), "owner") {
+		t.Fatalf("expected an exclusive binding conflict, got %v", err)
+	}
+	app.browserMgr.Profiles["active"] = &browser.Profile{
+		ProfileId: "active", ProfileName: "active", Running: true, ActiveProxyID: "other", ProxyMode: "dynamic",
+	}
+	profiles[0].Profile.ProxyId = "other"
+	profiles[0].Profile.ProxyExclusive = true
+	if err := app.restoreLegacyProfilePackageDatabase(profiles); err == nil || !strings.Contains(err.Error(), "active") {
+		t.Fatalf("expected an active node conflict, got %v", err)
+	}
+	var count int
+	if err := conn.QueryRow("SELECT COUNT(*) FROM browser_profiles").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("partial import after conflict: count=%d err=%v", count, err)
+	}
+}
+
 func TestProfilePackageImportKeepsProxyBindingWhenProxyMissing(t *testing.T) {
 	root := t.TempDir()
 	db := newProfilePackageDatabase(t, root)

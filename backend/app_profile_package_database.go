@@ -105,6 +105,7 @@ func (a *App) collectProfilePackageDatabase(profiles []browser.Profile) (Profile
 		profile := source
 		profile.LaunchCode = ""
 		profile.Running = false
+		profile.ActiveProxyID = ""
 		profile.DebugPort = 0
 		profile.DebugReady = false
 		profile.Pid = 0
@@ -811,6 +812,9 @@ func (a *App) restoreProfilePackageDatabase(snapshot ProfilePackageDatabase, pre
 		}
 	}
 
+	if err := a.validatePackageProxyBindingsLocked(tx, prepared); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("提交实例数据库恢复事务失败: %w", err)
 	}
@@ -844,6 +848,9 @@ func (a *App) restoreLegacyProfilePackageDatabase(prepared []preparedProfilePack
 		}
 	}
 
+	if err := a.validatePackageProxyBindingsLocked(tx, prepared); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("提交实例配置恢复事务失败: %w", err)
 	}
@@ -1421,9 +1428,9 @@ func insertProfilePackageProfile(tx *sql.Tx, profile browser.Profile) error {
 	_, err = tx.Exec(`
 		INSERT INTO browser_profiles (
 			profile_id, profile_name, user_data_dir, core_id, fingerprint_args, proxy_id, proxy_config, proxy_mode, proxy_group_name,
-			proxy_bind_source_id, proxy_bind_source_url, proxy_bind_name, proxy_bind_updated_at, memory_limit_mb,
+			proxy_bind_source_id, proxy_bind_source_url, proxy_bind_name, proxy_bind_updated_at, auto_proxy_locale, proxy_exclusive, memory_limit_mb,
 			launch_args, tags, keywords, group_id, created_at, updated_at, restore_last_session, deleted_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(profile_id) DO UPDATE SET
 			profile_name = excluded.profile_name,
 			user_data_dir = excluded.user_data_dir,
@@ -1437,6 +1444,8 @@ func insertProfilePackageProfile(tx *sql.Tx, profile browser.Profile) error {
 			proxy_bind_source_url = excluded.proxy_bind_source_url,
 			proxy_bind_name = excluded.proxy_bind_name,
 			proxy_bind_updated_at = excluded.proxy_bind_updated_at,
+			auto_proxy_locale = excluded.auto_proxy_locale,
+			proxy_exclusive = excluded.proxy_exclusive,
 			memory_limit_mb = excluded.memory_limit_mb,
 			launch_args = excluded.launch_args,
 			tags = excluded.tags,
@@ -1448,7 +1457,7 @@ func insertProfilePackageProfile(tx *sql.Tx, profile browser.Profile) error {
 			deleted_at = excluded.deleted_at`,
 		profile.ProfileId, profile.ProfileName, profile.UserDataDir, profile.CoreId, string(fingerprintArgs), profile.ProxyId,
 		profile.ProxyConfig, profile.ProxyMode, profile.ProxyGroupName, profile.ProxyBindSourceID, profile.ProxyBindSourceURL, profile.ProxyBindName,
-		profile.ProxyBindUpdatedAt, profile.MemoryLimitMB, string(launchArgs), string(tags), string(keywords), profile.GroupId,
+		profile.ProxyBindUpdatedAt, profile.AutoProxyLocale, profile.ProxyExclusive, profile.MemoryLimitMB, string(launchArgs), string(tags), string(keywords), profile.GroupId,
 		createdAt, updatedAt, profile.RestoreLastSession, profile.DeletedAt,
 	)
 	if err != nil {

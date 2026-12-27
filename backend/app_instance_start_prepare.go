@@ -145,6 +145,22 @@ func (a *App) prepareBrowserStartPlan(input browserStartInput, profile *BrowserP
 		return nil, err
 	}
 
+	// Only persist the saved preferences. The detected locale belongs to this
+	// process, including when the group selects a different node next time.
+	if err := writeBrowserLanguagePreferences(userDataDir, fingerprintLaunchArgs); err != nil {
+		logger.New("Browser").Error("浏览器语言偏好写入失败", logger.F("profile_id", input.ProfileID), logger.F("error", err.Error()))
+	}
+	if profile.AutoProxyLocale {
+		location, warning := a.resolveLaunchLocation(effectiveProxy, acquiredProxyBridge.ProxyID)
+		if location.Ok {
+			fingerprintLaunchArgs = applyLaunchLocation(fingerprintLaunchArgs, location)
+			sanitizedProfileLaunchArgs = withoutLocaleArgs(sanitizedProfileLaunchArgs)
+			sanitizedExtraLaunchArgs = withoutLocaleArgs(sanitizedExtraLaunchArgs)
+		} else if warning != "" {
+			profile.RuntimeWarning = joinBrowserStartWarnings(profile.RuntimeWarning, warning)
+		}
+	}
+
 	startReadyTimeout, startStableWindow := a.browserStartTimingSettings()
 	maxStartAttempts := browserStartAttemptCount()
 	totalReadyTimeout := time.Duration(maxStartAttempts) * startReadyTimeout
@@ -249,9 +265,8 @@ func (a *App) prepareBrowserLaunchContext(input browserStartInput, profile *Brow
 	}
 	// 代理绑定被自动修正（按快照找回节点 / 改用配置快照）时必须让用户看见，
 	// 由 execute 阶段并入 RuntimeWarning 返回给前端。
-	if proxyNotice != "" {
-		profile.RuntimeWarning = proxyNotice
-	}
+	// A failed previous launch may have left a stale locale warning.
+	profile.RuntimeWarning = proxyNotice
 	if proxyErr != nil {
 		startErr := fmt.Errorf("实例启动失败：%w", proxyErr)
 		log.Error("代理绑定不可用",
@@ -295,9 +310,6 @@ func (a *App) prepareBrowserLaunchContext(input browserStartInput, profile *Brow
 	}
 
 	fingerprintLaunchArgs := a.buildBrowserFingerprintCapabilityReport(input.ProfileID, profile.CoreId, profile.FingerprintArgs).LaunchArgs
-	if err := writeBrowserLanguagePreferences(userDataDir, fingerprintLaunchArgs); err != nil {
-		log.Error("浏览器语言偏好写入失败", logger.F("profile_id", input.ProfileID), logger.F("error", err.Error()))
-	}
 
 	if detection, ok := detectBrowserRuntimeByActivePort(userDataDir); ok && detection.DebugReady {
 		if input.RejectExistingRuntime {

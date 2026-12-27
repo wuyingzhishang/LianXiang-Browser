@@ -423,6 +423,9 @@ WHERE NOT EXISTS (
 	}
 
 	backupDropImportReferenceMapTables(tx)
+	if err := validateRestoredProxyBindings(tx); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -680,6 +683,7 @@ func backupBuildProfileMergeSQL(tx *sql.Tx) (string, error) {
 			{name: "proxy_bind_name", fallback: "''"},
 			{name: "proxy_bind_updated_at", fallback: "''"},
 			{name: "memory_limit_mb", fallback: "0"},
+			{name: "auto_proxy_locale", fallback: "0"}, {name: "proxy_exclusive", fallback: "0"},
 			{name: "launch_args", fallback: "'[]'"},
 			{name: "tags", fallback: "'[]'"},
 			{name: "keywords", fallback: "'[]'"},

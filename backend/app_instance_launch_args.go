@@ -1,10 +1,10 @@
 package backend
 
 import (
+	"fmt"
 	"lianxiang-browser/backend/internal/browser"
 	"lianxiang-browser/backend/internal/config"
 	"lianxiang-browser/backend/internal/logger"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -134,6 +134,7 @@ func (a *App) markProfileStoppedLocked(profileId string, profile *BrowserProfile
 	a.stopProfileWindowMarker(profileId)
 	profile.WindowMarkerCode = ""
 	profile.Running = false
+	profile.ActiveProxyID = ""
 	profile.DebugReady = false
 	profile.Pid = 0
 	profile.DebugPort = 0

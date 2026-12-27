@@ -302,6 +302,7 @@ func (a *App) collectProfilesForPackage(profileIds []string) ([]browser.Profile,
 		copyProfile := *profile
 		copyProfile.LaunchCode = ""
 		copyProfile.Running = false
+		copyProfile.ActiveProxyID = ""
 		copyProfile.DebugPort = 0
 		copyProfile.DebugReady = false
 		copyProfile.Pid = 0
@@ -915,6 +916,7 @@ func (a *App) importProfilePackageFromPathWithModeAndPortableSession(zipPath str
 		finalNameKeys[finalNameKey] = struct{}{}
 		profile.ProfileId = newID
 		profile.Running = false
+		profile.ActiveProxyID = ""
 		profile.DebugPort = 0
 		profile.DebugReady = false
 		profile.Pid = 0
@@ -993,16 +995,22 @@ func (a *App) importProfilePackageFromPathWithModeAndPortableSession(zipPath str
 		swaps = append(swaps, swap)
 	}
 	legacyDatabaseRestore := contents.DatabaseSnapshot == nil && a.db != nil && a.db.GetConn() != nil
+	// Keep runtime node selection and binding changes out of the restore transaction.
+	a.browserMgr.Mutex.Lock()
 	if contents.DatabaseSnapshot != nil {
 		if err := a.restoreProfilePackageDatabase(*contents.DatabaseSnapshot, prepared, &warnings); err != nil {
+			a.browserMgr.Mutex.Unlock()
 			return ProfilePackageImportResult{}, err
 		}
 	} else if legacyDatabaseRestore {
 		if err := a.restoreLegacyProfilePackageDatabase(prepared); err != nil {
+			a.browserMgr.Mutex.Unlock()
 			return ProfilePackageImportResult{}, err
 		}
+	} else if err := a.validatePackageProxyBindingsLocked(nil, prepared); err != nil {
+		a.browserMgr.Mutex.Unlock()
+		return ProfilePackageImportResult{}, err
 	}
-	a.browserMgr.Mutex.Lock()
 	for i := range prepared {
 		profile := &prepared[i].Profile
 		if replacedID := strings.TrimSpace(prepared[i].ReplacedProfileID); replacedID != "" {

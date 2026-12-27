@@ -83,6 +83,8 @@ func (m *Manager) loadProfiles() {
 			ProxyBindSourceURL: item.ProxyBindSourceURL,
 			ProxyBindName:      item.ProxyBindName,
 			ProxyBindUpdatedAt: item.ProxyBindUpdatedAt,
+			AutoProxyLocale:    item.AutoProxyLocale,
+			ProxyExclusive:     item.ProxyExclusive,
 			MemoryLimitMB:      normalizeMemoryLimitMB(item.MemoryLimitMB),
 			LaunchArgs:         append([]string{}, item.LaunchArgs...),
 			Tags:               append([]string{}, item.Tags...),
@@ -140,6 +142,8 @@ func (m *Manager) saveProfilesFile(replacement *Profile) error {
 			ProxyBindSourceURL: profile.ProxyBindSourceURL,
 			ProxyBindName:      profile.ProxyBindName,
 			ProxyBindUpdatedAt: profile.ProxyBindUpdatedAt,
+			AutoProxyLocale:    profile.AutoProxyLocale,
+			ProxyExclusive:     profile.ProxyExclusive,
 			MemoryLimitMB:      normalizeMemoryLimitMB(profile.MemoryLimitMB),
 			LaunchArgs:         append([]string{}, profile.LaunchArgs...),
 			Tags:               append([]string{}, profile.Tags...),
@@ -183,6 +187,9 @@ func (m *Manager) saveProfile(profile *Profile) error {
 func (m *Manager) addProfile(profile *Profile) error {
 	if profile == nil {
 		return nil
+	}
+	if err := m.validateProfileBindingLocked(profile); err != nil {
+		return err
 	}
 	if m.ProfileDAO != nil {
 		if err := m.saveProfile(profile); err != nil {

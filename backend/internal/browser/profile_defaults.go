@@ -67,7 +67,13 @@ func (m *Manager) ApplyDefaults(profile *Profile) (bool, string, error) {
 
 	proxyNotice := ""
 	proxyChanged := false
-	bindChanged, boundInPool, bindMode := m.ResolveProfileProxyBinding(profile)
+	bindChanged, boundInPool, bindMode, bindErr := m.RelinkProfileProxyLocked(profile, m.listProxyCatalog())
+	if bindErr != nil {
+		return defaultsChanged, "", bindErr
+	}
+	if profile.ProxyExclusive && !boundInPool {
+		return defaultsChanged, "", fmt.Errorf("独占代理已失效，请重新选择固定节点或关闭独占")
+	}
 	if bindChanged {
 		proxyChanged = true
 	}
@@ -89,6 +95,9 @@ func (m *Manager) ApplyDefaults(profile *Profile) (bool, string, error) {
 
 	if strings.TrimSpace(profile.ProxyId) == "" {
 		if proxy, ok := m.resolvePoolProxyByConfig(profile.ProxyConfig); ok {
+			if err := m.ValidateProxyUseLocked(profile.ProfileId, proxy.ProxyId, false); err != nil {
+				return defaultsChanged || proxyChanged, proxyNotice, err
+			}
 			if BindProfileToProxy(profile, proxy, true) {
 				proxyChanged = true
 			}

@@ -25,6 +25,8 @@ type Profile struct {
 	ProxyBindSourceURL string   `json:"proxyBindSourceUrl"`
 	ProxyBindName      string   `json:"proxyBindName"`
 	ProxyBindUpdatedAt string   `json:"proxyBindUpdatedAt"`
+	AutoProxyLocale    bool     `json:"autoProxyLocale"`
+	ProxyExclusive     bool     `json:"proxyExclusive"`
 	MemoryLimitMB      int      `json:"memoryLimitMb"`
 	LaunchArgs         []string `json:"launchArgs"`
 	LastLaunchArgs     []string `json:"lastLaunchArgs"`
@@ -34,6 +36,7 @@ type Profile struct {
 	LaunchCode         string   `json:"launchCode"`
 	WindowMarkerCode   string   `json:"windowMarkerCode,omitempty"`
 	Running            bool     `json:"running"`
+	ActiveProxyID      string   `json:"activeProxyId,omitempty"` // 本次启动选定的节点 ID，仅用于运行态展示和占用校验。
 	DebugPort          int      `json:"debugPort"`
 	DebugReady         bool     `json:"debugReady"`
 	Pid                int      `json:"pid"`
@@ -57,6 +60,8 @@ type ProfileInput struct {
 	ProxyId            string   `json:"proxyId"`
 	ProxyConfig        string   `json:"proxyConfig"`
 	ProxyGroupName     string   `json:"proxyGroupName"`
+	AutoProxyLocale    bool     `json:"autoProxyLocale"`
+	ProxyExclusive     bool     `json:"proxyExclusive"`
 	MemoryLimitMB      int      `json:"memoryLimitMb"`
 	LaunchArgs         []string `json:"launchArgs"`
 	Tags               []string `json:"tags"`

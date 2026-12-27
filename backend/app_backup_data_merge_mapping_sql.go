@@ -1,8 +1,8 @@
 package backend
 
 import (
-	"lianxiang-browser/backend/internal/config"
 	"database/sql"
+	"lianxiang-browser/backend/internal/config"
 )
 
 func backupBuildMappedCoreMergeSQL(tx *sql.Tx) (string, error) {
@@ -32,6 +32,7 @@ func backupBuildMappedProfileMergeSQL(tx *sql.Tx) (string, error) {
 		{name: "proxy_config", fallback: "''"}, {name: "proxy_mode", fallback: "''"}, {name: "proxy_group_name", fallback: "''"},
 		{name: "proxy_bind_source_id", fallback: "''"}, {name: "proxy_bind_source_url", fallback: "''"},
 		{name: "proxy_bind_name", fallback: "''"}, {name: "proxy_bind_updated_at", fallback: "''"}, {name: "memory_limit_mb", fallback: "0"},
+		{name: "auto_proxy_locale", fallback: "0"}, {name: "proxy_exclusive", fallback: "0"},
 		{name: "launch_args", fallback: "'[]'"}, {name: "tags", fallback: "'[]'"}, {name: "keywords", fallback: "'[]'"},
 		{name: "group_id", fallback: "''"}, {name: "created_at", fallback: "CURRENT_TIMESTAMP"}, {name: "updated_at", fallback: "CURRENT_TIMESTAMP"},
 		{name: "restore_last_session", fallback: "''"}, {name: "deleted_at", fallback: "''"},
