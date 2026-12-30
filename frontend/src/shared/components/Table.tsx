@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useState, useEffect } from 'react'
+import { ReactNode, useRef, useState, useLayoutEffect } from 'react'
 import clsx from 'clsx'
 import { ArrowUp, ArrowDown } from 'lucide-react'
 
@@ -56,7 +56,7 @@ export function Table<T extends Record<string, any>>({
   storageKey,
 }: TableProps<T>) {
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({})
-  const resizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
+  const resizeRef = useRef<{ pointerId: number; startX: number; startWidth: number; width?: number } | null>(null)
   const defaultColumnWidth = (column: TableColumn<T>) => {
     if (typeof column.width === 'number' && Number.isFinite(column.width) && column.width > 0) return column.width
     if (typeof column.width === 'string') {
@@ -73,36 +73,37 @@ export function Table<T extends Record<string, any>>({
     ? columns.reduce((total, column) => total + columnWidth(column), 0)
     : undefined
 
-  // 从 localStorage 加载列宽
-  useEffect(() => {
+  // 首次绘制前恢复列宽，避免重新进入列表时先显示默认布局。
+  useLayoutEffect(() => {
     if (!resizableColumns || !storageKey) return
+    const next: Record<string, number> = {}
     try {
       const stored = localStorage.getItem(storageKey)
       if (stored) {
         const widths = JSON.parse(stored)
         if (widths && typeof widths === 'object' && !Array.isArray(widths)) {
-          const next: Record<string, number> = {}
           Object.entries(widths as Record<string, unknown>).forEach(([key, value]) => {
             const width = typeof value === 'number' ? value : Number(value)
             if (Number.isFinite(width) && width > 0) next[key] = Math.max(48, width)
           })
-          setColumnWidths(next)
         }
       }
     } catch (error) {
       console.error('Failed to load column widths from localStorage:', error)
     }
+    setColumnWidths(next)
   }, [resizableColumns, storageKey])
 
-  // 保存列宽到 localStorage
-  useEffect(() => {
-    if (!resizableColumns || !storageKey || Object.keys(columnWidths).length === 0) return
+  // 只在拖动结束或双击重置时写入，避免初始化覆盖已保存的宽度。
+  const saveWidths = (widths: Record<string, number>) => {
+    if (!storageKey) return
     try {
-      localStorage.setItem(storageKey, JSON.stringify(columnWidths))
+      if (Object.keys(widths).length) localStorage.setItem(storageKey, JSON.stringify(widths))
+      else localStorage.removeItem(storageKey)
     } catch (error) {
       console.error('Failed to save column widths to localStorage:', error)
     }
-  }, [resizableColumns, storageKey, columnWidths])
+  }
 
   const getRowKey = (record: T, index: number): string => {
     if (typeof rowKey === 'function') {
@@ -201,14 +202,21 @@ export function Table<T extends Record<string, any>>({
                       const resize = resizeRef.current
                       if (!resize || resize.pointerId !== event.pointerId) return
                       const width = Math.max(48, resize.startWidth + event.clientX - resize.startX)
+                      resize.width = width
                       setColumnWidths((current) => ({ ...current, [col.key]: width }))
                     }}
-                    onLostPointerCapture={() => { resizeRef.current = null }}
-                    onDoubleClick={() => setColumnWidths((current) => {
-                      const next = { ...current }
+                    onLostPointerCapture={(event) => {
+                      const resize = resizeRef.current
+                      if (!resize || resize.pointerId !== event.pointerId) return
+                      resizeRef.current = null
+                      if (resize.width != null) saveWidths({ ...columnWidths, [col.key]: resize.width })
+                    }}
+                    onDoubleClick={() => {
+                      const next = { ...columnWidths }
                       delete next[col.key]
-                      return next
-                    })}
+                      setColumnWidths(next)
+                      saveWidths(next)
+                    }}
                     onClick={(event) => event.stopPropagation()}
                   />
                 )}

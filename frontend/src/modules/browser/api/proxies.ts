@@ -396,6 +396,12 @@ export async function browserProxyBatchWarmupBridge(proxyIds: string[], concurre
   return proxyIds.map((proxyId) => ({ proxyId, ok: true, engine: 'mock', socksUrl: '', latencyMs: 0, error: '' }))
 }
 
+export async function browserProxyDiagnoseIP(proxyId: string): Promise<ProxyIPHealthResult> {
+  const bindings = await getBindings()
+  if (!bindings?.BrowserProxyDiagnoseIP) throw new Error('当前客户端不支持测速查 IP，请使用新版桌面端')
+  return bindings.BrowserProxyDiagnoseIP(proxyId)
+}
+
 export async function browserProxyCheckIPHealth(proxyId: string): Promise<ProxyIPHealthResult> {
   const bindings: any = await getBindings()
   if (bindings?.BrowserProxyCheckIPHealth) {

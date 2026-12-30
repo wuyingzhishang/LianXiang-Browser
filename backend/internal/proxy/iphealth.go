@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -14,6 +15,14 @@ import (
 )
 
 const DefaultIPHealthURL = "https://my.ippure.com/v1/info"
+
+var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+
+func publicExitIP(data map[string]any) (netip.Addr, bool) {
+	ip, err := netip.ParseAddr(strings.TrimSpace(mapString(data, "ip")))
+	ip = ip.Unmap()
+	return ip, err == nil && ip.IsGlobalUnicast() && !ip.IsPrivate() && ip.Zone() == "" && !sharedAddressSpace.Contains(ip)
+}
 
 type IPHealthConfig struct {
 	URL     string
@@ -150,6 +159,11 @@ func requestIPHealth(client *http.Client, targetURL, source, parser string, meta
 	result["_source"] = source
 	result["_targetUrl"] = targetURL
 	result["_parser"] = parser
+	if targetURL == DefaultIPHealthURL {
+		if _, ok := publicExitIP(result); !ok {
+			return result, fmt.Errorf("IPPure 未返回有效的公网出口 IP")
+		}
+	}
 	return result, nil
 }
 
@@ -203,6 +217,9 @@ func buildIPHealthHTTPClient(
 }
 
 func resolveIPHealthSource(cfg *IPHealthConfig, targetURL string) string {
+	if targetURL == DefaultIPHealthURL && (cfg == nil || cfg.Source == "" || cfg.Source == "ip_health") {
+		return "IPPure"
+	}
 	if cfg != nil {
 		if source := strings.TrimSpace(cfg.Source); source != "" {
 			return source
@@ -210,9 +227,6 @@ func resolveIPHealthSource(cfg *IPHealthConfig, targetURL string) string {
 		if parser := strings.TrimSpace(cfg.Parser); parser != "" {
 			return parser
 		}
-	}
-	if DefaultIPHealthURL != "" && strings.EqualFold(strings.TrimSpace(targetURL), DefaultIPHealthURL) {
-		return "ip_health"
 	}
 	if parsed, err := url.Parse(strings.TrimSpace(targetURL)); err == nil {
 		if host := strings.ToLower(strings.TrimSpace(parsed.Hostname())); host != "" {

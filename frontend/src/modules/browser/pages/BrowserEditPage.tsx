@@ -9,6 +9,7 @@ import { applyLocaleToFingerprintArgs, validateFingerprintArgs, withAdaptiveDefa
 import { TagInput } from '../components/TagInput'
 import { GroupSelector } from '../components/GroupSelector'
 import { ProxyPickerModal } from '../components/ProxyPickerModal'
+import { diagnosticHint, useProxyDiagnostic } from '../components/ProxyIPDiagnostic'
 import { BrowserEditSelect, type BrowserEditSelectOption } from '../components/BrowserEditSelect'
 
 const fallbackLowLaunchArgs = ['--disable-sync', '--no-first-run']
@@ -331,6 +332,7 @@ export function BrowserEditPage() {
   const [allTags, setAllTags] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [proxyPickerOpen, setProxyPickerOpen] = useState(false)
+  const diagnostic = useProxyDiagnostic()
   const [proxyMode, setProxyMode] = useState<ProxySourceMode>('fixed')
   const [isDirty, setIsDirty] = useState(false)
   const [leaveConfirm, setLeaveConfirm] = useState(false)
@@ -773,7 +775,7 @@ export function BrowserEditPage() {
             </FormItem>
           ) : proxyMode === 'fixed' ? (
             <FormItem label="代理地址选择">
-              <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
                 <BrowserEditSelect
                   label="代理地址选择"
                   value={formData.proxyId}
@@ -808,6 +810,14 @@ export function BrowserEditPage() {
                 />
                 <Button variant="secondary" size="sm" className="shrink-0" onClick={() => setProxyPickerOpen(true)} title="按分组选择代理">
                   <Layers className="w-4 h-4" />
+                </Button>
+                <Button variant="secondary" size="sm" className="shrink-0" title={diagnosticHint}
+                  disabled={!fixedNodeId || !!diagnostic.pending} loading={diagnostic.pending === formData.proxyId && !!fixedNodeId}
+                  onClick={() => {
+                    const node = proxies.find(p => p.proxyId === formData.proxyId)
+                    if (node) void diagnostic.run(node)
+                  }}>
+                  测速查 IP
                 </Button>
                 <Button
                   variant="secondary"
@@ -885,6 +895,7 @@ export function BrowserEditPage() {
         )}
       </Card>
 
+      {diagnostic.modal}
       <ProxyPickerModal
         open={proxyPickerOpen}
         currentProxyId={formData.proxyId}

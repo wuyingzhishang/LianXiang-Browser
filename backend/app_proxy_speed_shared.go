@@ -77,7 +77,12 @@ func (a *App) testSharedProxySpeedWithOptions(proxyID string, forceRefresh bool,
 		}
 	}
 
-	item := buildProxyTestResult(a.testProxySpeedWithConnector(proxyID, proxies, connectorType, speedConfig))
+	return a.recordProxySpeedProbe(a.testProxySpeedWithConnector(proxyID, proxies, connectorType, speedConfig), connectorType)
+}
+
+func (a *App) recordProxySpeedProbe(probe proxy.TestResult, connectorType string) ProxyTestResult {
+	proxyID := probe.ProxyId
+	item := buildProxyTestResult(probe)
 	item.TestedAt = time.Now().Format(time.RFC3339)
 	item.connectorType = connectorType
 	if err := a.persistProxySpeedResult(item); err != nil {

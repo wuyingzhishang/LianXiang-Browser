@@ -778,6 +778,7 @@ export function BrowserProfilesPanel({
           rowKey="profileId"
           maxHeight="none"
           resizableColumns
+          storageKey="browser_profiles_column_widths"
         />
       ) : (
         <div className="grid grid-cols-1 items-start gap-3 p-3 content-start lg:grid-cols-2 2xl:grid-cols-3">

@@ -1290,6 +1290,7 @@ export namespace backend {
 	    }
 	}
 	export class ProxyIPHealthResult {
+	    diagnostic?: proxy.IPDiagnostic;
 	    proxyId: string;
 	    ok: boolean;
 	    source: string;
@@ -1311,6 +1312,7 @@ export namespace backend {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.diagnostic = this.convertValues(source["diagnostic"], proxy.IPDiagnostic);
 	        this.proxyId = source["proxyId"];
 	        this.ok = source["ok"];
 	        this.source = source["source"];
@@ -1326,6 +1328,24 @@ export namespace backend {
 	        this.rawData = source["rawData"];
 	        this.updatedAt = source["updatedAt"];
 	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ProxyLocationOption {
 	    label: string;
@@ -2596,6 +2616,95 @@ export namespace proxy {
 	        this.unsupported = source["unsupported"];
 	    }
 	}
+	export class IPPureResult {
+	    error: string;
+	    fraudScore?: number;
+	    isResidential?: boolean;
+	    isBroadcast?: boolean;
+	    asn: number;
+	    asOrganization: string;
+	    country: string;
+	    countryCode: string;
+	    region: string;
+	    city: string;
+
+	    static createFrom(source: any = {}) {
+	        return new IPPureResult(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.error = source["error"];
+	        this.fraudScore = source["fraudScore"];
+	        this.isResidential = source["isResidential"];
+	        this.isBroadcast = source["isBroadcast"];
+	        this.asn = source["asn"];
+	        this.asOrganization = source["asOrganization"];
+	        this.country = source["country"];
+	        this.countryCode = source["countryCode"];
+	        this.region = source["region"];
+	        this.city = source["city"];
+	    }
+	}
+	export class IPDiagnostic {
+	    ippure?: IPPureResult;
+	    engine: string;
+	    target: string;
+	    latencyMs: number;
+	    speedError: string;
+	    sources: string[];
+	    score?: number;
+	    fraud?: number;
+	    proxyVpn?: boolean;
+	    tor?: boolean;
+	    hosting?: boolean;
+	    mobile?: boolean;
+	    broadcast?: boolean;
+	    asn: string;
+	    org: string;
+
+	    static createFrom(source: any = {}) {
+	        return new IPDiagnostic(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ippure = this.convertValues(source["ippure"], IPPureResult);
+	        this.engine = source["engine"];
+	        this.target = source["target"];
+	        this.latencyMs = source["latencyMs"];
+	        this.speedError = source["speedError"];
+	        this.sources = source["sources"];
+	        this.score = source["score"];
+	        this.fraud = source["fraud"];
+	        this.proxyVpn = source["proxyVpn"];
+	        this.tor = source["tor"];
+	        this.hosting = source["hosting"];
+	        this.mobile = source["mobile"];
+	        this.broadcast = source["broadcast"];
+	        this.asn = source["asn"];
+	        this.org = source["org"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
 	export class ProxyRuntimeDiagnostic {
 	    workDir: string;
 	    configPath: string;

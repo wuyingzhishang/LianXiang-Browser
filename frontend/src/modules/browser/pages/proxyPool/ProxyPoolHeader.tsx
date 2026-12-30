@@ -72,10 +72,11 @@ export function ProxyPoolHeader({
             size="sm"
             variant="secondary"
             onClick={onCheckAllIPHealth}
+            title="按检测设置批量查询出口，默认使用 IPPure"
             loading={checkingAllIPHealth}
             disabled={testableCount === 0}
           >
-            检测IP健康
+            检测 IP 健康
           </Button>
           <Button
             size="sm"

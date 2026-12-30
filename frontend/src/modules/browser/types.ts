@@ -412,7 +412,39 @@ export interface ProxyVirtualGroupProbeResult {
   degraded: number
 }
 
+export interface IPPureResult {
+  error: string
+  fraudScore?: number | null
+  isResidential?: boolean | null
+  isBroadcast?: boolean | null
+  asn: number
+  asOrganization: string
+  country: string
+  countryCode: string
+  region: string
+  city: string
+}
+
+export interface ProxyIPDiagnostic {
+  ippure?: IPPureResult
+  engine: string
+  target: string
+  latencyMs: number
+  speedError: string
+  sources: string[]
+  score?: number | null
+  fraud?: number | null
+  proxyVpn?: boolean | null
+  tor?: boolean | null
+  hosting?: boolean | null
+  mobile?: boolean | null
+  broadcast?: boolean | null
+  asn: string
+  org: string
+}
+
 export interface ProxyIPHealthResult {
+  diagnostic?: ProxyIPDiagnostic
   proxyId: string
   ok: boolean
   source: string

@@ -25,7 +25,6 @@ import {
 } from './proxyPool/helpers'
 import {
   ProxyPoolEditModal,
-  ProxyPoolIPHealthDetailModal,
   ProxyPoolImportModal,
   ProxyPoolPreviewModal,
   type ProxyEditFormValue,
@@ -179,15 +178,12 @@ export function ProxyPoolPage() {
     ipHealthMap,
     checkingIPHealthIds,
     checkingAllIPHealth,
-    ipHealthDetailOpen,
-    setIPHealthDetailOpen,
-    currentIPHealthDetail,
+    diagnostic,
 
     handleTestOne,
     handleTestAll,
     handleCheckOneIPHealth,
     handleCheckAllIPHealth,
-    openIPHealthDetail,
   } = useProxyChecks({ proxies })
 
   const [bindings, setBindings] = useState<ProfileBinding[]>([])
@@ -487,7 +483,9 @@ export function ProxyPoolPage() {
         onFilterProtocolChange={setFilterProtocol}
         onFilterAvailableOnlyChange={setFilterAvailableOnly}
         onOpenBatchDelete={() => setBatchDeleteConfirmOpen(true)}
-        onOpenIPHealthDetail={openIPHealthDetail}
+        onOpenIPHealthDetail={diagnostic.inspect}
+        onDiagnoseIP={diagnostic.run}
+        diagnosingId={diagnostic.pending}
         onOpenVirtualGroupMembers={openVirtualGroupMembers}
         onManageVirtualGroup={() => navigate('/browser/proxy-virtual-groups')}
         onRefreshSingleSource={(sourceId) => void refreshSingleSource(sourceId, false)}
@@ -625,11 +623,7 @@ export function ProxyPoolPage() {
         onChainEditHopPickProxy={pickChainEditHopProxy}
       />
 
-      <ProxyPoolIPHealthDetailModal
-        open={ipHealthDetailOpen}
-        detail={currentIPHealthDetail}
-        onClose={() => setIPHealthDetailOpen(false)}
-      />
+      {diagnostic.modal}
 
       <ProxyPoolCheckSettingsModal
         open={checkSettingsOpen}

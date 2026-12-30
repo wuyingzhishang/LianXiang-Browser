@@ -7,6 +7,7 @@ import type { ProxyIPHealthResult } from '../../types'
 
 import { BUILTIN_PROXY_IDS, isSelectableProxyDisplay, sourceHostLabel, type ProxyDisplayInfo } from './helpers'
 import { BrowserEditSelect } from '../../components/BrowserEditSelect'
+import { diagnosticHint, healthSummary } from '../../components/ProxyIPDiagnostic'
 import type { findExitIpConflicts } from './proxyExitIp'
 
 interface ProxyPoolTableCardProps {
@@ -31,7 +32,9 @@ interface ProxyPoolTableCardProps {
   onFilterProtocolChange: (nextValue: string) => void
   onFilterAvailableOnlyChange: (checked: boolean) => void
   onOpenBatchDelete: () => void
-  onOpenIPHealthDetail: (proxyId: string) => void
+  onOpenIPHealthDetail: (record: ProxyDisplayInfo, result: ProxyIPHealthResult) => void
+  onDiagnoseIP: (record: ProxyDisplayInfo) => void
+  diagnosingId: string
   onOpenVirtualGroupMembers: (record: ProxyDisplayInfo) => void
   onManageVirtualGroup: () => void
   onRefreshSingleSource: (sourceId: string) => void
@@ -74,6 +77,8 @@ export function ProxyPoolTableCard({
   onFilterAvailableOnlyChange,
   onOpenBatchDelete,
   onOpenIPHealthDetail,
+  onDiagnoseIP,
+  diagnosingId,
   onOpenVirtualGroupMembers,
   onManageVirtualGroup,
   onRefreshSingleSource,
@@ -154,17 +159,28 @@ export function ProxyPoolTableCard({
     if (record.proxyConfig === 'direct://') {
       return <span className="text-[var(--color-text-muted)] text-xs">不适用</span>
     }
-    if (checkingIPHealthIds.has(record.proxyId)) {
+    if (checkingIPHealthIds.has(record.proxyId) || diagnosingId === record.proxyId) {
       return <span className="text-[var(--color-text-muted)] text-xs animate-pulse">检测中...</span>
     }
 
     const result = ipHealthMap[record.proxyId]
-    if (!result) return <span className="text-[var(--color-text-muted)] text-xs">未检测</span>
+    const diagnose = (
+      <Button size="sm" variant="secondary" title={diagnosticHint} disabled={!!diagnosingId}
+        onClick={event => { event.stopPropagation(); onDiagnoseIP(record) }}>
+        测速查 IP
+      </Button>
+    )
+    if (!result) return diagnose
+    const details = (
+      <Button size="sm" variant="ghost" className="shrink-0"
+        onClick={event => { event.stopPropagation(); onOpenIPHealthDetail(record, result) }}>详情</Button>
+    )
     if (!result.ok) {
       return (
         <div className="flex items-center gap-2">
           <span className="text-xs text-red-500 truncate max-w-[120px]" title={result.error || '检测失败'}>失败</span>
-          <Button size="sm" variant="ghost" onClick={(event) => { event.stopPropagation(); onOpenIPHealthDetail(record.proxyId) }}>原始</Button>
+          {details}
+          {diagnose}
         </div>
       )
     }
@@ -189,10 +205,10 @@ export function ProxyPoolTableCard({
             )}
           </div>
           <div className="text-[11px] text-[var(--color-text-muted)] truncate">
-            {`fraud ${result.fraudScore} | ${result.isResidential ? '住宅' : '机房'}${location ? ` | ${location}` : ''}`}
+            {[healthSummary(result), location].filter(Boolean).join(' · ')}
           </div>
         </div>
-        <Button size="sm" variant="ghost" onClick={(event) => { event.stopPropagation(); onOpenIPHealthDetail(record.proxyId) }}>原始</Button>
+        {details}
       </div>
     )
   }
@@ -349,7 +365,7 @@ export function ProxyPoolTableCard({
                     closeMore()
                     return
                   }
-                  setMoreMenuPlacement(resolveMoreMenuPlacement(event.currentTarget, hasSource ? 132 : 96))
+                  setMoreMenuPlacement(resolveMoreMenuPlacement(event.currentTarget, hasSource ? 164 : 128))
                   setOpenMoreProxyId(record.proxyId)
                 }}
               >
@@ -371,12 +387,23 @@ export function ProxyPoolTableCard({
                   <Button
                     size="sm"
                     variant="ghost"
+                    title={diagnosticHint}
+                    className="w-full justify-start"
+                    disabled={!!diagnosingId || checkingIPHealthIds.has(record.proxyId) || record.proxyConfig === 'direct://'}
+                    onClick={event => { event.stopPropagation(); closeMore(); onDiagnoseIP(record) }}
+                  >
+                    测速查 IP
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
                     className="w-full justify-start"
                     onClick={(event) => { event.stopPropagation(); closeMore(); onCheckOneIPHealth(record) }}
+                    title="仅查询当前 IP 健康目标，默认使用 IPPure"
                     loading={checkingIPHealthIds.has(record.proxyId)}
-                    disabled={record.proxyConfig === 'direct://'}
+                    disabled={record.proxyConfig === 'direct://' || diagnosingId === record.proxyId}
                   >
-                    IP健康
+                    IP 健康
                   </Button>
                   <Button
                     size="sm"
@@ -409,6 +436,8 @@ export function ProxyPoolTableCard({
     onDelete,
     onEdit,
     onOpenIPHealthDetail,
+    onDiagnoseIP,
+    diagnosingId,
     onOpenVirtualGroupMembers,
     onManageVirtualGroup,
     onRefreshSingleSource,

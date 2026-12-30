@@ -562,6 +562,10 @@ export function BrowserProxyCoreStatus(arg1) {
   return window['go']['main']['App']['BrowserProxyCoreStatus'](arg1);
 }
 
+export function BrowserProxyDiagnoseIP(arg1) {
+  return window['go']['main']['App']['BrowserProxyDiagnoseIP'](arg1);
+}
+
 export function BrowserProxyFetchClashByURL(arg1) {
   return window['go']['main']['App']['BrowserProxyFetchClashByURL'](arg1);
 }

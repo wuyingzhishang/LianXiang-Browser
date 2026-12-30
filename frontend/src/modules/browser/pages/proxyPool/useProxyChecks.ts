@@ -9,6 +9,7 @@ import {
 } from '../../api'
 import type { BrowserProxy, ProxyIPHealthResult } from '../../types'
 import { useProxySpeedStore } from '../../proxySpeedStore'
+import { useProxyDiagnostic } from '../../components/ProxyIPDiagnostic'
 import { ensureProxySpeedListener, recordProxySpeedResult, testProxySpeeds, testProxySpeedOnce } from '../../proxySpeedService'
 import type { ProxyDisplayInfo } from './helpers'
 import { readIPHealthCache, writeIPHealthCache, isProxySpeedResultFresh, toLatencyValue } from './storage'
@@ -32,8 +33,9 @@ export function useProxyChecks({ proxies }: UseProxyChecksOptions) {
   const [checkingAllIPHealth, setCheckingAllIPHealth] = useState(false)
   const [warmingBridgeIds, setWarmingBridgeIds] = useState<Set<string>>(new Set())
   const [warmingAllBridges, setWarmingAllBridges] = useState(false)
-  const [ipHealthDetailOpen, setIPHealthDetailOpen] = useState(false)
-  const [currentIPHealthDetail, setCurrentIPHealthDetail] = useState<ProxyIPHealthResult | null>(null)
+  const diagnostic = useProxyDiagnostic(result => {
+    setIPHealthMap(prev => ({ ...prev, [result.proxyId]: result }))
+  })
 
   const speedResults = useProxySpeedStore((state) => state.results)
   const testingIds = useProxySpeedStore((state) => state.testingIds)
@@ -204,7 +206,7 @@ export function useProxyChecks({ proxies }: UseProxyChecksOptions) {
   }
 
   const handleCheckAllIPHealth = async (items: ProxyDisplayInfo[]) => {
-    const testable = items.filter((p) => p.proxyConfig !== 'direct://')
+    const testable = items.filter((p) => p.proxyConfig !== 'direct://' && p.proxyId !== diagnostic.pending && !checkingIPHealthIds.has(p.proxyId))
     if (testable.length === 0) return
     setCheckingAllIPHealth(true)
 
@@ -247,13 +249,6 @@ export function useProxyChecks({ proxies }: UseProxyChecksOptions) {
     }
   }
 
-  const openIPHealthDetail = (proxyId: string) => {
-    const result = ipHealthMap[proxyId]
-    if (!result) return
-    setCurrentIPHealthDetail(result)
-    setIPHealthDetailOpen(true)
-  }
-
   return {
     latencyMap,
     latencyEngineMap,
@@ -264,15 +259,12 @@ export function useProxyChecks({ proxies }: UseProxyChecksOptions) {
     checkingAllIPHealth,
     warmingBridgeIds,
     warmingAllBridges,
-    ipHealthDetailOpen,
-    setIPHealthDetailOpen,
-    currentIPHealthDetail,
+    diagnostic,
     handleTestOne,
     handleTestAll,
     handleWarmupOne,
     handleWarmupAll,
     handleCheckOneIPHealth,
     handleCheckAllIPHealth,
-    openIPHealthDetail,
   }
 }

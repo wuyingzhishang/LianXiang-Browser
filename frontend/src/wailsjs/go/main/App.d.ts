@@ -291,6 +291,8 @@ export function BrowserProxyCoreOpenLocal(arg1:backend.ProxyCoreDownloadRequest)
 
 export function BrowserProxyCoreStatus(arg1:backend.ProxyCoreDownloadRequest):Promise<backend.ProxyCoreStatusResult>;
 
+export function BrowserProxyDiagnoseIP(arg1:string):Promise<backend.ProxyIPHealthResult>;
+
 export function BrowserProxyFetchClashByURL(arg1:string):Promise<Record<string, any>>;
 
 export function BrowserProxyFetchClashByURLWithProxy(arg1:string,arg2:string):Promise<Record<string, any>>;

@@ -66,6 +66,7 @@ type ProxyBridgeWarmupResult struct {
 
 // ProxyIPHealthResult 代理出口 IP 健康信息（透传第三方接口结果）
 type ProxyIPHealthResult struct {
+	Diagnostic     *proxy.IPDiagnostic    `json:"diagnostic,omitempty"`
 	ProxyId        string                 `json:"proxyId"`
 	Ok             bool                   `json:"ok"`
 	Source         string                 `json:"source"`

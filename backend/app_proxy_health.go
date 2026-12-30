@@ -96,6 +96,27 @@ func (a *App) defaultProxyConnectorType() string {
 	return config.NormalizeBrowserConnectorType(a.config.Browser.DefaultConnectorType)
 }
 
+// BrowserProxyDiagnoseIP 仅供手动测速查 IP 使用。定位、启动和批量检测不触发额外的第三方查询。
+func (a *App) BrowserProxyDiagnoseIP(proxyId string) ProxyIPHealthResult {
+	proxies := a.getLatestProxies()
+	connector := a.defaultProxyConnectorType()
+	health, speed := a.proxyIPHealthConfig(), a.proxySpeedTestConfig()
+	data, report, err := proxy.DiagnoseIP(proxyId, proxies, a.xrayMgr, a.singboxMgr, a.clashMgr, a.mieruMgr, connector, health, speed)
+	if report != nil {
+		item := a.recordProxySpeedProbe(proxy.TestResult{
+			ProxyId: proxyId, Engine: report.Engine, LatencyMs: report.LatencyMs,
+			Ok: report.SpeedError == "", Error: report.SpeedError,
+		}, connector)
+		a.applyManualProxyProbe(item)
+		a.emitRuntimeEvent("proxy:speed:result", item)
+	}
+	result := buildProxyIPHealthResult(proxyId, data, err)
+	result.Diagnostic = report
+	a.persistProxyIPHealthResult(result)
+	a.emitRuntimeEvent("proxy:iphealth:result", result)
+	return result
+}
+
 // BrowserProxyCheckIPHealth 检测单个代理的出口 IP 健康信息
 func (a *App) BrowserProxyCheckIPHealth(proxyId string) ProxyIPHealthResult {
 	proxies := a.getLatestProxies()

@@ -87,7 +87,7 @@ export function ProxyPoolCheckSettingsModal({
             onChange={(e) => onCheckSettingsChange(prev => ({ ...prev, speedTargetId: e.target.value }))}
           />
         </FormItem>
-        <FormItem label="IP 健康目标 ID">
+        <FormItem label="IP 健康目标 ID" hint="未配置 IP 健康目标时使用 IPPure。手动「测速查 IP」会单独显示 IPPure 的检测结果。">
           <Input
             value={checkSettings.ipHealthTargetId}
             onChange={(e) => onCheckSettingsChange(prev => ({ ...prev, ipHealthTargetId: e.target.value }))}
