@@ -2,6 +2,9 @@ package backend
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,10 +14,29 @@ import (
 	"time"
 )
 
+func testManifestSigner(t *testing.T) func(string) string {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := updatePublicKey
+	updatePublicKey = base64.StdEncoding.EncodeToString(pub)
+	t.Cleanup(func() { updatePublicKey = original })
+	return func(payload string) string {
+		data, err := json.Marshal(githubLatestRelease{
+			Signed:    payload,
+			Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(payload))),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+}
+
 func TestCheckForUpdatesDetectsNewRelease(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		_, _ = writer.Write([]byte(`{
+	body := testManifestSigner(t)(`{
 			"tag_name":"v1.9.4",
 			"assets":[
 				{"name":"LianXiangBrowser-1.9.4-windows-amd64.exe","state":"uploaded","size":38158848,
@@ -23,12 +45,15 @@ func TestCheckForUpdatesDetectsNewRelease(t *testing.T) {
 				{"name":"LianXiangBrowser-Setup-1.9.4.exe","state":"uploaded","size":30793294,
 				 "digest":"sha256:081df390c5f4ac8fc087a39303b43a6324d5ac7399affa7114dbf678ecfa4fce",
 				 "browser_download_url":"https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.4/LianXiangBrowser-Setup-1.9.4.exe"}
-			]}`))
+			]}`)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		io.WriteString(writer, body)
 	}))
 	defer server.Close()
 
 	result := checkForUpdates(context.Background(), "1.8.0", server.URL, server.Client())
-	if !result.OK {
+	if !result.OK || !result.Verified || result.PortableSize != 38158848 {
 		t.Fatalf("checkForUpdates failed: %+v", result)
 	}
 	if !result.UpdateAvailable {
@@ -77,14 +102,16 @@ func TestSelectUpdateInstallerRequiresOfficialVerifiedAsset(t *testing.T) {
 }
 
 func TestCheckForUpdatesRejectsUnpublishedOrPrereleaseTags(t *testing.T) {
+	sign := testManifestSigner(t)
 	for _, body := range []string{
 		`{"tag_name":"v2.0.0","draft":true}`,
 		`{"tag_name":"v2.0.0","prerelease":true}`,
 		`{"tag_name":"v2.0.0-beta.1"}`,
 		`{"tag_name":"v2.0.0+bad/path"}`,
 	} {
+		manifest := sign(body)
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(body))
+			io.WriteString(w, manifest)
 		}))
 		result := checkForUpdates(context.Background(), "1.9.4", server.URL, server.Client())
 		server.Close()
@@ -95,9 +122,10 @@ func TestCheckForUpdatesRejectsUnpublishedOrPrereleaseTags(t *testing.T) {
 }
 
 func TestCheckForUpdatesReportsNoUpdate(t *testing.T) {
+	body := testManifestSigner(t)(`{"tag_name":"v1.8.0","name":"1.8.0"}`)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
-		_, _ = writer.Write([]byte(`{"tag_name":"v1.8.0","name":"1.8.0"}`))
+		io.WriteString(writer, body)
 	}))
 	defer server.Close()
 
@@ -242,16 +270,18 @@ func TestCompareUpdateVersionsHandlesPrerelease(t *testing.T) {
 }
 
 func TestUpdateManifestAndFallback(t *testing.T) {
+	sign := testManifestSigner(t)
 	const valid = `{"tag_name":"v1.9.7","assets":[{"name":"LianXiangBrowser-Setup-1.9.7.exe","size":20,"state":"uploaded","digest":"sha256:081df390c5f4ac8fc087a39303b43a6324d5ac7399affa7114dbf678ecfa4fce","browser_download_url":"https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.7/LianXiangBrowser-Setup-1.9.7.exe"}]}`
 	for _, tc := range []struct {
 		name, body string
 		fallback   bool
 	}{
-		{"valid", valid, false},
+		{"valid", sign(valid), false},
+		{"unsigned", valid, true},
 		{"missing", "", true},
 		{"malformed", "<html>", true},
-		{"bad asset", strings.Replace(valid, "github.com", "example.org", 1), true},
-		{"incomplete", `{"tag_name":"v1.9.7"}`, true},
+		{"bad asset", sign(strings.Replace(valid, "https:", "http:", 1)), true},
+		{"incomplete", sign(`{"tag_name":"v1.9.7"}`), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -270,6 +300,63 @@ func TestUpdateManifestAndFallback(t *testing.T) {
 			result := checks.latest(context.Background(), "1.9.6", server.URL+"/latest.json", server.URL, server.Client())
 			if !result.OK || result.UpdateAvailable == tc.fallback || (result.InstallerURL == "") != tc.fallback {
 				t.Fatalf("unexpected release: %+v", result)
+			}
+		})
+	}
+}
+
+func TestReleaseAPIFetchesSignedManifestAsset(t *testing.T) {
+	sign := testManifestSigner(t)
+	const payload = `{"tag_name":"v1.9.14","body":"已签名","assets":[
+		{"name":"LianXiangBrowser-Setup-1.9.14.exe","size":20,"state":"uploaded","digest":"sha256:081df390c5f4ac8fc087a39303b43a6324d5ac7399affa7114dbf678ecfa4fce","browser_download_url":"https://cdn.example.org/LianXiangBrowser-Setup-1.9.14.exe"}
+	]}`
+	const metadata = `{"tag_name":"v1.9.14","body":"未签名","assets":[
+		{"name":"latest.json","id":42,"state":"uploaded","browser_download_url":"https://untrusted.invalid/latest.json"},
+		{"name":"LianXiangBrowser-Setup-1.9.14.exe","size":99,"state":"uploaded","digest":"sha256:081df390c5f4ac8fc087a39303b43a6324d5ac7399affa7114dbf678ecfa4fce","browser_download_url":"https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.14/LianXiangBrowser-Setup-1.9.14.exe"}
+	]}`
+	for _, tc := range []struct {
+		name, metadata, body, reason string
+	}{
+		{"valid", metadata, sign(payload), ""},
+		{"missing", strings.Replace(metadata, "latest.json", "other.json", 1), "", "未提供更新清单"},
+		{"unavailable", metadata, "", "无法获取"},
+		{"unsigned", metadata, payload, "签名"},
+		{"tampered", metadata, strings.Replace(sign(payload), "已签名", "修改", 1), "签名"},
+		{"wrong tag", metadata, sign(`{"tag_name":"v1.9.15"}`), "版本不一致"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/latest.json":
+					w.WriteHeader(http.StatusGatewayTimeout)
+				case "/releases/latest":
+					io.WriteString(w, tc.metadata)
+				case "/releases/assets/42":
+					if r.Header.Get("Accept") != "application/octet-stream" || tc.name == "missing" {
+						t.Errorf("unexpected asset request: %v", r)
+					}
+					if tc.body == "" {
+						http.NotFound(w, r)
+						return
+					}
+					io.WriteString(w, tc.body)
+				default:
+					t.Errorf("unexpected path: %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			var checks updateCheckBackoff
+			got := checks.latest(context.Background(), "1.9.13", server.URL+"/latest.json", server.URL+"/releases/latest", server.Client())
+			if !got.OK || !got.UpdateAvailable || got.LatestVersion != "1.9.14" {
+				t.Fatalf("missing version notice: %+v", got)
+			}
+			if tc.reason == "" {
+				if !got.Verified || got.InstallerSize != 20 || got.Notes != "已签名" || got.SignatureError != "" {
+					t.Fatalf("expected signed asset: %+v", got)
+				}
+			} else if got.Verified || got.InstallerURL != "" || got.PortableURL != "" || got.Notes != "" || !strings.Contains(got.SignatureError, tc.reason) {
+				t.Fatalf("unexpected fallback: %+v", got)
 			}
 		})
 	}

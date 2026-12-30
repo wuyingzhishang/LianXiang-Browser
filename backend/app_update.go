@@ -40,22 +40,56 @@ func (b *updateCheckBackoff) check(ctx context.Context, version, endpoint string
 	if time.Now().UnixMilli() < b.retryAtMs {
 		return limitedUpdateCheck(version, b.retryAtMs)
 	}
-	result := checkForUpdates(ctx, version, endpoint, client)
+	result := checkReleaseAPI(ctx, version, endpoint, client)
 	b.retryAtMs = result.RetryAtMs
 	return result
 }
 
-// The manifest uses GitHub's asset schema so both sources share all checks.
+// GitHub release metadata can locate the signed manifest, but cannot authorize installation.
 func (b *updateCheckBackoff) latest(ctx context.Context, version, manifest, api string, client *http.Client) updateCheckResult {
 	ctx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
 	defer cancel()
 	probe, stop := context.WithTimeout(ctx, 5*time.Second)
 	result := checkForUpdates(probe, version, manifest, client)
 	stop()
-	if result.OK && (!result.UpdateAvailable || result.InstallerURL != "") {
+	if result.OK && result.Verified && (!result.UpdateAvailable || result.InstallerURL != "") {
 		return result
 	}
 	return b.check(ctx, version, api, client)
+}
+
+func checkReleaseAPI(ctx context.Context, version, endpoint string, client *http.Client) updateCheckResult {
+	release, result := fetchUpdateRelease(ctx, version, endpoint, client, "application/vnd.github+json")
+	if result.Error != "" {
+		return result
+	}
+	result = release.evaluate(result)
+	if !result.OK || !result.UpdateAvailable {
+		return result
+	}
+	for _, asset := range release.Assets {
+		if asset.Name != "latest.json" || asset.State != "uploaded" || asset.ID <= 0 {
+			continue
+		}
+		// Use the API asset endpoint so a failed /latest/download redirect isn't retried.
+		assetURL := fmt.Sprintf("%s/assets/%d", strings.TrimSuffix(endpoint, "/latest"), asset.ID)
+		manifest := checkForUpdates(ctx, version, assetURL, client)
+		switch {
+		case manifest.RetryAtMs > 0:
+			return manifest
+		case manifest.SignatureError != "":
+			result.SignatureError = manifest.SignatureError
+		case !manifest.OK || !manifest.Verified:
+			result.SignatureError = "无法获取有效的更新清单，请稍后重试或查看发布页"
+		case manifest.ReleaseURL != result.ReleaseURL:
+			result.SignatureError = "更新清单与发布版本不一致，请重新检查更新"
+		default:
+			return manifest
+		}
+		return result
+	}
+	result.SignatureError = "此版本未提供更新清单，请从发布页手动更新"
+	return result
 }
 
 type updateCheckResult struct {
@@ -85,6 +119,7 @@ type githubLatestRelease struct {
 }
 
 type githubUpdateAsset struct {
+	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	State       string `json:"state"`
 	Size        int64  `json:"size"`
@@ -132,18 +167,33 @@ func (a *App) CheckForUpdates() map[string]interface{} {
 }
 
 func checkForUpdates(ctx context.Context, currentVersion string, endpoint string, client *http.Client) updateCheckResult {
+	release, result := fetchUpdateRelease(ctx, currentVersion, endpoint, client, "application/octet-stream")
+	if result.Error != "" {
+		return result
+	}
+	signed, err := verifiedRelease(release, updatePublicKey)
+	if err != nil {
+		result.SignatureError = err.Error()
+		return result
+	}
+	result.Verified = true
+	return signed.evaluate(result)
+}
+
+func fetchUpdateRelease(ctx context.Context, currentVersion, endpoint string, client *http.Client, accept string) (githubLatestRelease, updateCheckResult) {
+	var release githubLatestRelease
 	result := updateCheckResult{CurrentVersion: normalizeUpdateVersion(currentVersion)}
 	if result.CurrentVersion == "" || strings.EqualFold(result.CurrentVersion, "unknown") {
 		result.Error = "当前应用版本未知"
-		return result
+		return release, result
 	}
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		result.Error = fmt.Sprintf("创建更新请求失败: %v", err)
-		return result
+		return release, result
 	}
-	request.Header.Set("Accept", "application/vnd.github+json")
+	request.Header.Set("Accept", accept)
 	request.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	request.Header.Set("User-Agent", "LianXiangBrowser/"+result.CurrentVersion)
 
@@ -153,33 +203,25 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 	response, err := client.Do(request)
 	if err != nil {
 		result.Error = fmt.Sprintf("更新检查请求失败: %v", err)
-		return result
+		return release, result
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
 		if retryAt := githubUpdateRetryAt(response, time.Now()); !retryAt.IsZero() {
-			return limitedUpdateCheck(result.CurrentVersion, retryAt.UnixMilli())
+			return release, limitedUpdateCheck(result.CurrentVersion, retryAt.UnixMilli())
 		}
 		result.Error = fmt.Sprintf("更新服务返回 HTTP %d", response.StatusCode)
-		return result
+		return release, result
 	}
 
-	var release githubLatestRelease
 	if err := json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(&release); err != nil {
 		result.Error = fmt.Sprintf("更新信息解析失败: %v", err)
-		return result
 	}
+	return release, result
+}
 
-	if signed, err := verifiedRelease(release, updatePublicKey); err == nil {
-		release = signed
-		result.Verified = true
-	} else {
-		result.SignatureError = err.Error()
-	}
-	if result.Verified {
-		result.Notes = release.Notes
-	}
+func (release githubLatestRelease) evaluate(result updateCheckResult) updateCheckResult {
 	if release.Draft || release.Prerelease || !stableUpdateTag.MatchString(release.TagName) {
 		result.Error = "更新服务未返回有效的稳定版本"
 		return result
@@ -194,7 +236,10 @@ func checkForUpdates(ctx context.Context, currentVersion string, endpoint string
 	}
 	result.OK = true
 	result.UpdateAvailable = comparison < 0
-	if result.UpdateAvailable {
+	if result.Verified {
+		result.Notes = release.Notes
+	}
+	if result.Verified && result.UpdateAvailable {
 		release.selectInstaller(&result)
 		portable := updateCheckResult{Verified: result.Verified}
 		release.selectAsset(&portable, "LianXiangBrowser-"+strings.TrimLeft(release.TagName, "vV")+"-windows-amd64.exe")

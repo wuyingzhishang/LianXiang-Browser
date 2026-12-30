@@ -1,29 +1,33 @@
 # 链享浏览器
 
-在 Windows 上用一张实例列表管理多个 Chrome 环境。每个实例有独立的用户目录、Cookie 和站点存储，也可以分别指定内核、扩展和代理。把常用环境加上标签，按 `Ctrl + K` 输入名称、标签或快捷码即可查找。
+在一台 Windows 电脑上管理多个 Chrome 环境。工作、测试和个人浏览可以各用一个实例，分别保存登录状态、扩展和站点数据。打开实例列表，按 `Ctrl + K` 输入名称、标签或快捷码，就能找到要用的环境。
 
-**[下载 v1.9.14 · Windows x64][release]**　[本版简介](RELEASE-NOTES-v1.9.14.md)　[更新日志](CHANGELOG.md)　[备份与恢复](docs/desktop-secure-sync.md)
+**[下载 v1.9.15 · Windows x64][release]** · [发布简介](RELEASE-NOTES-v1.9.15.md) · [更新日志](CHANGELOG.md) · [备份与恢复](docs/desktop-secure-sync.md)
 
-**本版新增「测速查 IP」**，在代理池或编辑实例时都可以查看节点延迟和四源检测结果。实例列表也会记住调整后的列宽，重新打开链享时自动恢复。
-
-![实例列表、标签和批量操作](images/readme/001首页.png)
+![链享浏览器实例列表，按标签筛选并批量启动](images/readme/001首页.png)
 
 ## 下载与升级
 
-| 你的使用场景 | 下载文件 | 操作 |
+| 现在的使用情况 | 下载哪个文件 | 下载后怎么做 |
 | --- | --- | --- |
-| 第一次安装，或升级已安装的版本 | [安装包 EXE][setup] | 运行安装向导。升级时沿用原安装目录。 |
-| 创建一个独立的便携目录 | [便携包 ZIP][portable] | 完整解压到可写目录，运行 `lianxiang-browser.exe`。 |
-| 已有完整的便携目录 | [独立主程序 EXE][binary] | 校验后改名为 `lianxiang-browser.exe`，只替换原目录中的同名文件。 |
+| 初次安装，或已经用安装向导安装过 | [Windows 安装包][setup] | 运行安装向导。升级时沿用原安装目录。 |
+| 想把程序放在独立目录中运行 | [便携包 ZIP][portable] | 完整解压到可写目录，运行其中的 `lianxiang-browser.exe`。 |
+| 已有完整的便携版目录，只想升级 | [独立主程序 EXE][binary] | 校验后改名为 `lianxiang-browser.exe`，只替换原目录中的同名文件。 |
 
-运行需安装 Microsoft Edge WebView2 Runtime。安装包和便携包附带默认配置、Xray 和 sing-box。三个文件都不含 Chrome 内核，首次使用请在「内核管理」下载或导入。
+运行需要 Microsoft Edge WebView2 Runtime。安装包和便携包包含 Xray、sing-box 和初始配置。首次使用请在「内核管理」下载或导入 Chrome 内核。
 
-**升级前先备份。** 可在「系统设置 → 软件更新」检查更新。手动替换文件前请关闭实例并完全退出链享，保留原有的 `config.yaml`、数据目录和内核目录。请勿用便携包里的默认配置覆盖个人配置。
+### 旧版能查到更新，却没有下载按钮？
+
+v1.9.15 修复了主入口获取清单失败时可能出现的签名误报。新版会从 GitHub 发布附件重新获取清单，核对签名和发布标签。后台下载仍须通过校验，安装前会询问。
+
+1. 在「系统设置 → 软件更新」点击「检查更新」。如果可以下载，按提示操作即可。
+2. 如果仍然提示「更新清单缺少有效签名」，请从上表选择对应的文件，用同一发布页的 [SHA256SUMS.txt][sums] 校验后手动升级一次。
+3. 手动升级前先备份，关闭所有实例并完全退出链享。便携版请保留原有的 `config.yaml`、数据目录和内核目录。升级完成后可回到「软件更新」查看当前版本。
 
 <details>
-<summary>如何确认下载文件完整？</summary>
+<summary>在 PowerShell 中校验下载文件</summary>
 
-将同一发布页的 [SHA256SUMS.txt][sums] 放在下载文件旁边。在改名、解压或运行之前，打开该目录的 PowerShell，执行以下命令。只下载其中一个文件也可以校验。
+把安装包、便携包或独立程序与同一批次的 `SHA256SUMS.txt` 放到同一个目录。请在改名、解压或运行之前，在该目录执行以下命令。只下载一个文件也可以校验。
 
 ```powershell
 $checked = 0
@@ -40,53 +44,67 @@ foreach ($line in Get-Content -LiteralPath .\SHA256SUMS.txt -ErrorAction Stop) {
 if (!$checked) { throw "没有匹配的文件，请检查目录和原始文件名" }
 ```
 
-校验失败请重新下载。GitHub 和本地构建的文件请分别使用各自的清单。应用内更新会自动验证 `latest.json` 签名、文件大小和 SHA-256。
+校验失败请重新下载。GitHub 与本地构建分别生成校验清单，请勿混用。发布页的 `latest.json` 供应用自动读取，无需手动下载。
 
 </details>
 
-## 创建第一个实例
+## 启动第一个实例
 
-1. 打开 **内核管理**，下载或导入一个兼容的 Chrome 内核，设为默认。
-2. 在 **实例列表** 新建配置，填写名称，例如「工作」。保留自动生成的用户目录，方便分别保存各个实例的登录状态。
-3. 在 **代理与定位** 选择直连或代理。需要固定代理时，先在 **代理池** 导入节点，再回到实例选择该节点。
-4. 保存并启动。为实例添加标签，即可按标签筛选并批量启动。
+1. **选内核。** 打开「内核管理」，将下载或导入的兼容内核设为默认。
+2. **建实例。** 在「实例列表」新建配置，填写名称并保留自动生成的用户目录。不同实例各用一个目录，便于分别保留 Cookie 和站点存储。
+3. **选网络。** 在「代理与定位」选择直连，或先在「代理池」导入节点，再回到实例指定固定代理。
+4. **保存并启动。** 常用实例可加上标签，之后按标签筛选、批量启动。拖动表头分隔线可以调整并保存列宽，双击可单独重置一列。
 
-**调整列表列宽**　拖动表头右侧分隔线，松开后自动保存。切换视图或重新启动链享时会恢复上次的宽度。双击某条分隔线即可单独重置这一列。
+### 从本机 Chrome 迁移
 
-## 检查代理出口
+先完全退出 Chrome，再打开「导入实例 → 从本机 Chrome 导入」。导入保留原目录，新实例默认直连。
 
-| 想确认什么 | 在哪里操作 |
+| 希望保留的内容 | 选择的方式 |
 | --- | --- |
-| 一个节点的延迟、出口和风险信息 | 在 **代理池** 选定节点，点击 **测速查 IP**。也可以在 **编辑配置 → 代理与定位** 的固定代理旁直接检测。 |
-| 哪些节点和实例共用出口 | 在 **代理池** 点击 **检测IP健康**，再点击 **出口重复** 查看节点、关联实例和检测时间。 |
-| 让语言和时区随出口变化 | 在 **代理与定位** 勾选 **启动时按出口 IP 匹配语言和时区**。保存后重新启动实例。 |
-| 将一个节点留给指定实例 | 选择非直连的固定节点，勾选 **独占此代理节点**。如有冲突，请先调整其他实例的绑定或停止占用该节点的实例。 |
+| 只需要书签、历史记录等指定内容 | 选择性迁移，跳过密码库和 Cookie 数据库 |
+| 每个 Chrome 用户单独启动 | 完整克隆 → 分别克隆 |
+| 在一个实例里切换多个 Chrome 用户 | 完整克隆 → 整体克隆 |
 
-### 如何看懂四源检测结果
-
-- **先看出口和来源。** 详情展示本次出口 IP、延迟、地区、ASN 和运营商。IPPure、IPQuery、IP-API 和 ipwho.is 中，只有与本次出口一致并返回有效信息的服务才计入来源数。看到「3 源交叉验证」表示这次有三个来源可用。
-- **再看风险分和网络标记。** 纯净度越高越好，欺诈风险越低越好。IPPure 和 IPQuery 的风险分分别展示，计算纯净度时只取两者中的较高值，再结合代理或 VPN、Tor、机房托管和广播标记。缺失的分数显示为未知，评分仅供参考。
-- **留意查询范围。** 点击「测速查 IP」会通过所选节点向第三方查询出口 IP，其中 IP-API 使用明文 HTTP。默认出口查询失败时会尝试通过该节点向 Cloudflare 获取出口 IP。批量健康检测、实例启动和定位匹配不会发起整套四源查询。
+完整克隆可能包含敏感文件。部分网站在迁移后会要求重新登录。
 
 <details>
-<summary>为什么独占节点后仍会提示出口重复？</summary>
+<summary>查看迁移界面与默认书签设置</summary>
 
-独占按节点 ID 生效。两个节点仍可能使用同一个公网 IP。动态代理和虚拟分组会跳过其他实例独占的节点，没有可用节点时启动会失败。
+![选择 Chrome 用户和要迁移的数据](images/readme/005本机Chrome导入.png)
+![分别克隆与整体克隆](images/readme/004完整克隆.png)
 
-批量检测只处理当前筛选出的可检测节点，查重会参考全池最近 12 小时的有效结果。要刷新整个代理池，请先清除筛选。运行中的实例按本次实际使用的节点统计，未运行时只统计固定绑定。重复提醒不会阻止启动，也不代表这些实例此刻正同时使用该出口。
+在「默认书签」中输入 `工作/文档` 可创建多级目录。保存后重启实例，或停止实例后点击「手动同步」。如果个人书签与默认书签的分组路径、标题和网址完全相同，停用默认书签前请先改名或移走个人书签，以免一起移除。
 
-启动时自动匹配语言和时区最多等待 3 秒，直连会跳过查询。优先使用服务提供的有效时区，缺少时区时按城市或国家和地区推断。匹配失败会提示并沿用手动设置。实际效果取决于内核支持。仅需匹配一次时，可选中固定节点并点击「按代理匹配定位」。
+![默认书签分组](images/readme/003书签分组.png)
+
+</details>
+
+## 确认实例使用的网络
+
+| 要检查的内容 | 操作 |
+| --- | --- |
+| 节点延迟、出口 IP、地区和运营商 | 在「代理池」点击「测速查 IP」，或在「编辑配置 → 代理与定位」的固定节点旁检测。 |
+| 多个实例是否使用同一公网 IP | 在「代理池」执行「检测IP健康」，点击「出口重复」查看关联实例和检测时间。 |
+| 每次启动都按出口设置语言和时区 | 在「代理与定位」勾选「启动时按出口 IP 匹配语言和时区」。直连跳过，查询失败保留手动设置。 |
+| 固定节点只留给一个实例 | 选中节点并勾选「独占此代理节点」。其他实例的动态代理和虚拟分组将跳过该节点。 |
+
+**节点独占和出口查重的区别**　独占按节点 ID 生效，两个不同节点仍可能共用同一公网 IP。查重参考全池最近 12 小时的有效结果。批量检测只刷新当前筛选范围，检查全部节点前请先清除筛选。
+
+<details>
+<summary>如何解读「测速查 IP」的结果</summary>
+
+手动检测通过所选节点向 IPPure、IPQuery、IP-API 和 ipwho.is 查询。只统计返回有效信息且与本次出口一致的来源。IP-API 使用明文 HTTP，默认出口查询失败时还会通过该节点尝试 Cloudflare。实例启动、定位匹配和批量健康检测不会发起整套四源查询。
+
+纯净度越高越好，欺诈风险越低越好。IPPure 与 IPQuery 的风险分分别显示，综合评分采用两者中较高的风险分，并参考代理、VPN、Tor、机房托管和广播标记。未知分数表示缺少数据，所有评分仅供参考。
 
 </details>
 
 <details>
-<summary>配置多跳代理和选择连接栈</summary>
+<summary>使用链式代理和切换连接栈</summary>
 
-![代理池与节点管理](images/readme/002代理池.png)
+![代理池和节点管理](images/readme/002代理池.png)
 
-进入「代理池 → 导入代理 → 链式代理」。双跳可以直接填表，也可以逐跳选择已有的 HTTP、HTTPS、SOCKS5 或 Clash 的 VMess、VLESS、Trojan、Shadowsocks 节点。选择时会复制节点当时的配置。源节点变更后需要重新选取，手动修改某一跳的字段会将该跳转为手动配置。
-
-三跳及以上使用「JSON 辅助」。替换示例地址后点击「应用 JSON」，核对链路再导入。连接按数组顺序建立，最后一跳是出口。
+进入「代理池 → 导入代理 → 链式代理」，依次填写入口和出口，或逐跳从代理池选择已有节点。选择时会复制当前配置，源节点修改后需重新选取。三跳及以上使用「JSON 辅助」，替换示例地址后点击「应用 JSON」，核对顺序再导入。
 
 ```json
 {
@@ -99,61 +117,34 @@ if (!$checked) { throw "没有匹配的文件，请检查目录和原始文件�
 }
 ```
 
-表单编辑前两跳时会保留后续节点。修改第三跳及以后请使用 JSON。旧版双跳仍支持 `first` 和 `second`，请勿与 `hops` 混用。
+`browser.default_connector_type` 决定当前[连接栈](docs/proxy-connector-stacks.md)。选择 `xray` 时，Xray 处理链式代理、VMess、VLESS、Trojan 和 Shadowsocks，sing-box 处理 Hysteria2、TUIC、AnyTLS 等单节点。选择 `mihomo` 时独立使用 Mihomo，链式代理通过 `dialer-proxy` 顺序连接。
 
-| `browser.default_connector_type` | 协议分工 |
-| --- | --- |
-| `xray` | Xray 处理链式代理、VMess、VLESS、Trojan 和 Shadowsocks，sing-box 处理 Hysteria2、TUIC、AnyTLS 等单节点。 |
-| `mihomo` | 独立使用 Mihomo，链式代理通过 `dialer-proxy` 顺序连接。 |
-
-实例启动、测速、连通性检查、IP 健康检测、预热和代理下载沿用当前[连接栈](docs/proxy-connector-stacks.md)。两套连接栈不会自动切换，连接失败时请检查对应的协议和运行文件。
+实例启动、测速、连通性检查、IP 健康检测、预热和代理下载都沿用当前连接栈。连接失败时请检查对应的协议和运行文件，两套连接栈不会自动切换。
 
 </details>
 
-## 导入、备份与同步
+## 备份、换机与同步
 
-**从本机 Chrome 导入**　完全退出 Chrome，进入「导入实例 → 从本机 Chrome 导入」。导入会保留原目录，新实例默认直连。
+**想换一台电脑继续用**　关闭所有实例，在「备份与同步 → 加密备份与恢复」中创建全量 `.lxbak` 备份。将备份文件与恢复密钥分开保管，在新电脑上选择恢复，核对内容后确认合并。登录状态能否沿用取决于网站和 Windows 账户。
 
-| 方式 | 适用情况 |
-| --- | --- |
-| 选择性迁移 | 按用户选择书签、历史记录等内容，跳过密码库和 Cookie 数据库。 |
-| 完整克隆 → 分别克隆 | 为每个 Chrome 用户创建一个独立实例。 |
-| 完整克隆 → 整体克隆 | 在一个实例中保留多个 Chrome 用户目录。 |
+**只想同步实例清单**　「多端同步」通过云端或局域网同步实例名称、标签和关键词。浏览器目录、登录状态和代理凭据留在本机。具体范围和恢复步骤见[备份与同步指南](docs/desktop-secure-sync.md)。
 
-完整克隆可能包含敏感文件。部分网站在迁移后会要求重新登录。
+## 本地开发
 
-**备份或换机**　关闭实例，进入「备份与同步 → 加密备份与恢复」，创建 `.lxbak` 文件。备份和恢复密钥请分开保管，恢复前核对合并摘要。[备份与恢复指南](docs/desktop-secure-sync.md) 说明了备份范围和恢复步骤。
-
-**多端同步**　可在多台电脑之间同步实例名称、标签和关键词。浏览器目录、登录状态和代理凭据不会随这些字段同步。
-
-<details>
-<summary>查看 Chrome 导入界面和默认书签设置</summary>
-
-![选择性迁移](images/readme/005本机Chrome导入.png)
-![完整克隆](images/readme/004完整克隆.png)
-
-在「默认书签」里输入 `工作/文档` 这样的分组名，即可创建多级目录。保存后重启实例，或停止实例并点击「手动同步」。停用默认书签前，如果个人书签的分组路径、标题和网址都与默认书签相同，请先改名或移到其他分组，避免一起移除。
-
-![默认书签与分组](images/readme/003书签分组.png)
-
-</details>
-
-## 本地开发与构建
-
-项目使用 Go、Wails 和 React。按[开发环境说明](bat/README.md)准备工具链后，在仓库根目录执行 `bat\dev.bat` 启动开发环境。构建 Windows x64 版本时，在 PowerShell 执行以下命令。
+项目使用 Go、Wails 和 React。按[开发环境说明](bat/README.md)准备工具链后，在仓库根目录运行 `bat\dev.bat`。构建 Windows x64 完整发行版可执行以下命令。
 
 ```powershell
 ./bat/publish.ps1 -Target WINDOWS -WindowsFormat BOTH
 ```
 
-本地主程序位于 `build/bin/lianxiang-browser.exe`。安装包、便携包、独立主程序和同批 `SHA256SUMS.txt` 位于 `publish/output/v<版本>/`。详见 [Windows 发布流程](docs/release-windows.md)和[发布检查清单](docs/build-and-release-checklist.md)。
+本地主程序位于 `build/bin/lianxiang-browser.exe`，三个发行文件及同批校验清单位于 `publish/output/v<版本>/`。参阅 [Windows 发布流程](docs/release-windows.md) 和[发布检查清单](docs/build-and-release-checklist.md)。
 
 ## 许可与致谢
 
 源代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，限非商业用途。第三方内核和运行时遵循各自许可证。感谢 [Ant-Browser](https://github.com/black-ant/Ant-Browser)、[fingerprint-chromium](https://github.com/adryfish/fingerprint-chromium)、Wails、Xray、sing-box 和 Mihomo 社区。
 
-[release]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/tag/v1.9.14
-[setup]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.14/LianXiangBrowser-Setup-1.9.14.exe
-[portable]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.14/LianXiangBrowser-1.9.14-windows-amd64-portable.zip
-[binary]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.14/LianXiangBrowser-1.9.14-windows-amd64.exe
-[sums]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.14/SHA256SUMS.txt
+[release]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/tag/v1.9.15
+[setup]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.15/LianXiangBrowser-Setup-1.9.15.exe
+[portable]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.15/LianXiangBrowser-1.9.15-windows-amd64-portable.zip
+[binary]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.15/LianXiangBrowser-1.9.15-windows-amd64.exe
+[sums]: https://github.com/wuyingzhishang/LianXiang-Browser/releases/download/v1.9.15/SHA256SUMS.txt
